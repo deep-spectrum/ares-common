@@ -26,6 +26,7 @@ enum action_type {
 };
 
 enum error_code {
+    ERR_NONE,
     ERR_TRANSITION_IN_EXIT,
     ERR_NULL_TRANSITION,
 };
@@ -67,8 +68,8 @@ struct state {
 template <typename T, typename result_t, size_t array_size>
 struct instrumentation_hooks {
     std::function<void(const state_machine<T, result_t, array_size> &ctx,
-                       const state<T, result_t, array_size> &src,
-                       const state<T, result_t, array_size> &dest)>
+                       const state<T, result_t, array_size> *src,
+                       const state<T, result_t, array_size> *dest)>
         on_transition = nullptr;
     std::function<void(const state_machine<T, result_t, array_size> &ctx,
                        const state<T, result_t, array_size> &state,
