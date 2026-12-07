@@ -390,3 +390,62 @@ TEST(smf_tests, test_smf_flat_instrumented_entry_terminate) {
 
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
+
+/*
+ * Flat test: terminate in run action of State B
+ *
+ * set_initial(A): A_ENTRY (not captured)
+ * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
+ * Run 1: B_RUN (terminates), returns the terminate value
+ */
+TEST(smf_tests, test_smf_flat_instrumented_run_terminate) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    ASSERT_EQ(run_fsm(test_obj, STATE_A, RUN), 1)
+        << "Run 1 should return the terminate value";
+
+    /* A_ENTRY, A_RUN, A_EXIT, B_ENTRY, B_RUN = 5 actions */
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 5)
+        << "Expected 5 action hooks before termination";
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
+              ares::smf::ACTION_RUN);
+
+    /* STATE_A -> STATE_B */
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 1);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
+              &test_obj.ctx.states()[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
+}
