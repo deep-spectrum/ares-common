@@ -33,6 +33,7 @@ enum terminate_action {
     EXIT,
     ERROR,
     ERROR_PTR,
+    ERROR_IN_EXIT,
 };
 
 struct test_object {
@@ -180,11 +181,19 @@ state_d_run(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
         obj->ctx.set_state(nullptr);
     }
 
+    if (obj->terminate == ERROR_IN_EXIT) {
+        obj->ctx.set_state(STATE_A);
+    }
+
     return ares::smf::EVENT_HANDLED;
 }
 
 void state_d_exit(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
-    (void)ctx;
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == ERROR_IN_EXIT) {
+        obj->ctx.set_state(STATE_B);
+    }
 }
 
 static void
@@ -260,7 +269,7 @@ static int32_t run_fsm(test_object &test_obj, test_state initial,
 /*
  * Flat test: normal transitions A -> B -> C -> D
  *
- * set_initial(A): A_ENTRY (not captured — hooks installed after init)
+ * set_initial(A):
  *
  * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
  * Run 1: B_RUN -> [B transitions to C] -> B_EXIT, transition(B,C), C_ENTRY
@@ -373,7 +382,7 @@ TEST(smf_tests, test_smf_flat_instrumented_normal) {
  *
  * set_initial(A): state_a_entry terminates.
  * run_state returns immediately due to terminate flag.
- * No actions or transitions are captured.
+ * No transitions are captured.
  */
 TEST(smf_tests, test_smf_flat_instrumented_entry_terminate) {
     test_object test_obj{
@@ -405,7 +414,7 @@ TEST(smf_tests, test_smf_flat_instrumented_entry_terminate) {
 /*
  * Flat test: terminate in run action of State B
  *
- * set_initial(A): A_ENTRY (not captured)
+ * set_initial(A):
  * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
  * Run 1: B_RUN (terminates), returns the terminate value
  */
@@ -464,7 +473,7 @@ TEST(smf_tests, test_smf_flat_instrumented_run_terminate) {
 /*
  * Flat test: terminate in exit action of State C
  *
- * set_initial(A): A_ENTRY (not captured)
+ * set_initial(A):
  * Run 0: A_RUN, A_EXIT, transition(A,B), B_ENTRY
  * Run 1: B_RUN, B_EXIT, transition(B,C), C_ENTRY
  * Run 2: C_RUN, C_EXIT (terminates during exit), returns the terminate value
@@ -549,9 +558,9 @@ TEST(smf_tests, test_smf_flat_instrumented_exit_terminate) {
 }
 
 /*
- * Flat test: normal transitions A -> B -> C -> D -> E
+ * Flat test: erroneous transitions A -> B -> C -> D -> E
  *
- * set_initial(A): A_ENTRY (not captured — hooks installed after init)
+ * set_initial(A):
  *
  * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
  * Run 1: B_RUN -> [B transitions to C] -> B_EXIT, transition(B,C), C_ENTRY
@@ -570,6 +579,10 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state) {
 
     ASSERT_EQ(run_fsm(test_obj, STATE_A, ERROR), 4)
         << "Run 4 should return the terminate value";
+
+    /* Verify action sequence */
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 11)
+        << "Expected 11 action hooks";
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
@@ -661,9 +674,9 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state) {
 }
 
 /*
- * Flat test: normal transitions A -> B -> C -> D
+ * Flat test: erroneous transitions A -> B -> C -> D -> NULL
  *
- * set_initial(A): A_ENTRY (not captured — hooks installed after init)
+ * set_initial(A):
  *
  * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
  * Run 1: B_RUN -> [B transitions to C] -> B_EXIT, transition(B,C), C_ENTRY
@@ -682,6 +695,10 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state_ptr) {
 
     ASSERT_EQ(run_fsm(test_obj, STATE_A, ERROR_PTR), 4)
         << "Run 4 should return the terminate value";
+
+    /* Verify action sequence */
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 11)
+        << "Expected 11 action hooks";
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
@@ -770,4 +787,137 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state_ptr) {
     /* Verify final state */
     ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_D)
         << "Erroneous value should not cause a state change";
+}
+
+/*
+ * Flat test: erroneous transitions A -> B -> C -> D -> A
+ *
+ * set_initial(A):
+ *
+ * Run 0: A_RUN -> [A transitions to B] -> A_EXIT, transition(A,B), B_ENTRY
+ * Run 1: B_RUN -> [B transitions to C] -> B_EXIT, transition(B,C), C_ENTRY
+ * Run 2: C_RUN -> [C transitions to D] -> C_EXIT, transition(C,D), D_ENTRY
+ * Run 3: D_RUN -> [D transitions to A] -> D_EXIT, transition(D,A), A_ENTRY
+ *
+ * 1 error: D_EXIT (transition in exit)
+ */
+TEST(smf_tests, test_smf_flat_instrumented_transition_in_exit) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    ASSERT_EQ(run_fsm(test_obj, STATE_A, ERROR_IN_EXIT), 4)
+        << "Run 4 should return the terminate value";
+
+    /* Verify action sequence */
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 13)
+        << "Expected 13 action hooks";
+
+    /* Run -1: A_ENTRY */
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
+              ares::smf::ACTION_ENTRY);
+
+    /* Run 0: A_ENTRY, A_RUN, A_EXIT, B_ENTRY */
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
+              ares::smf::ACTION_ENTRY);
+
+    /* Run 1: B_RUN, B_EXIT, C_ENTRY */
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
+              ares::smf::ACTION_ENTRY);
+
+    /* Run 2: C_RUN, C_EXIT, D_ENTRY */
+    ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[9].state,
+              &test_obj.ctx.states()[STATE_D]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[9].action,
+              ares::smf::ACTION_ENTRY);
+
+    /* Run 3: D_RUN, D_EXIT, A_ENTRY */
+    ASSERT_EQ(test_obj.instrumentation.action_record[10].state,
+              &test_obj.ctx.states()[STATE_D]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[10].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[11].state,
+              &test_obj.ctx.states()[STATE_D]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[11].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[12].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[12].action,
+              ares::smf::ACTION_ENTRY);
+
+    /* Verify transition sequence */
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 4)
+        << "Expected 4 transitions";
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
+              &test_obj.ctx.states()[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
+              &test_obj.ctx.states()[STATE_C]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[2].source,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[2].dest,
+              &test_obj.ctx.states()[STATE_D]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[3].source,
+              &test_obj.ctx.states()[STATE_D]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[3].dest,
+              &test_obj.ctx.states()[STATE_A]);
+
+    /* Verify errors */
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 1);
+    ASSERT_EQ(test_obj.instrumentation.error_record[0],
+              ares::smf::ERR_TRANSITION_IN_EXIT);
+
+    /* Verify final state */
+    ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_A)
+        << "Trying to transition in exit should not cause a state change";
 }

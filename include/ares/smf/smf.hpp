@@ -287,8 +287,10 @@ void state_machine<T, result_t, array_size>::_invoke_entry() {
 template <typename T, typename result_t, size_t array_size>
 void state_machine<T, result_t, array_size>::_invoke_exit() {
     if (_current_state->exit) {
+        _is_exit = true;
         _invoke_action(ACTION_EXIT);
         _current_state->exit(*this);
+        _is_exit = false;
     }
 }
 
