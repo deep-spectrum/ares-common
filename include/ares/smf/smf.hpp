@@ -174,6 +174,10 @@ void state_machine<T, result_t, array_size>::set_state(
 
     _invoke_exit();
 
+    if (_terminate) {
+        return;
+    }
+
     _prev_state = _current_state;
     _current_state = next_state;
 

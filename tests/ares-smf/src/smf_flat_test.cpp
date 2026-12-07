@@ -273,7 +273,7 @@ TEST(smf_tests, test_smf_flat_instrumented_normal) {
 
     ASSERT_EQ(run_fsm(test_obj, STATE_A, NONE), SMF_RUN);
 
-    /* Verify action sequence (initial A_ENTRY not captured) */
+    /* Verify action sequence */
     ASSERT_EQ(test_obj.instrumentation.action_log_count, 10)
         << "Expected 10 action hooks";
 
@@ -446,6 +446,93 @@ TEST(smf_tests, test_smf_flat_instrumented_run_terminate) {
               &test_obj.ctx.states()[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
               &test_obj.ctx.states()[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
+}
+
+/*
+ * Flat test: terminate in exit action of State C
+ *
+ * set_initial(A): A_ENTRY (not captured)
+ * Run 0: A_RUN, A_EXIT, transition(A,B), B_ENTRY
+ * Run 1: B_RUN, B_EXIT, transition(B,C), C_ENTRY
+ * Run 2: C_RUN, C_EXIT (terminates during exit), returns the terminate value
+ */
+TEST(smf_tests, test_smf_flat_instrumented_exit_terminate) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    ASSERT_EQ(run_fsm(test_obj, STATE_A, EXIT), 2)
+        << "Run 2 should return the terminate value";
+
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 9)
+        << "Expected 9 action hooks";
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
+              ares::smf::ACTION_EXIT);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
+              ares::smf::ACTION_RUN);
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
+              &test_obj.ctx.states()[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
+              ares::smf::ACTION_EXIT);
+
+    /* Two transitions completed before the third was aborted by terminate in
+     * exit */
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 2)
+        << "Expected 2 transitions";
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
+              &test_obj.ctx.states()[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
+              &test_obj.ctx.states()[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
+              &test_obj.ctx.states()[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
