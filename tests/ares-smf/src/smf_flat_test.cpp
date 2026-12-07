@@ -356,3 +356,37 @@ TEST(smf_tests, test_smf_flat_instrumented_normal) {
     /* Verify final state */
     ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_D);
 }
+
+/*
+ * Flat test: terminate in entry action of State A
+ *
+ * set_initial(A): state_a_entry terminates.
+ * run_state returns immediately due to terminate flag.
+ * No actions or transitions are captured.
+ */
+TEST(smf_tests, test_smf_flat_instrumented_entry_terminate) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    ASSERT_EQ(run_fsm(test_obj, STATE_A, ENTRY), 0)
+        << "Run 0 should return the terminate value";
+
+    ASSERT_EQ(test_obj.instrumentation.action_log_count, 1)
+        << "Initial entry action should be recorded only";
+
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
+              &test_obj.ctx.states()[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
+              ares::smf::ACTION_ENTRY);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 0)
+        << "No transitions should occur";
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
+}
