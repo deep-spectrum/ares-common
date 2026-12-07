@@ -86,7 +86,7 @@ class state_machine {
   public:
     using state_t = state<T, result_t, array_size, hierarchical, initial_transition>;
     using instrument_t = instrumentation_hooks<T, result_t, array_size, hierarchical, initial_transition>;
-    using states_t = std::array<state_t, array_size>;
+    using states_t = std::array<const state_t, array_size>;
 
     explicit state_machine(
         const states_t &states,
@@ -148,6 +148,12 @@ class state_machine {
     void _execute_ancestor_run_actions();
     bool _execute_all_exit_actions(const state_t *topmost);
 };
+
+    template <typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
+    state_machine(
+        const std::array<state<T, result_t, array_size, hierarchical, initial_transition>, array_size>&,
+        const instrumentation_hooks<T, result_t, array_size, hierarchical, initial_transition>&
+    ) -> state_machine<T, result_t, array_size, hierarchical, initial_transition>;
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
@@ -380,15 +386,30 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::_
 template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
 const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
 result_t, array_size, hierarchical, initial_transition>::_get_child_of(const state_t *states, const state_t *parent) {
-    const state_t *state_ = states;
+    if (hierarchical) {
+        const state_t *state_ = states;
 
-    while (state_ != nullptr) {
-        // todo: convert to id driven
-        if (state_->parent == parent) {
-            return state_;
+        while (state_ != nullptr) {
+            // TODO: Figure out how to deal with comparing states
+            if (state_->parent == parent) {
+                return state_;
+            }
+
+            state_ = state_->parent;
         }
+    }
 
-        state_ = state_->parent;
+    return nullptr;
+}
+
+template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
+result_t, array_size, hierarchical, initial_transition>::_get_lca_of(const state_t *src, const state_t *dest) {
+    for (state_t *ancestor = src->parent; ancestor != nullptr; ancestor = ancestor->parent) {
+        /* First common ancestor */
+        if (_is_descendent_of(dest, ancestor)) {
+            return ancestor;
+        }
     }
 
     return nullptr;
