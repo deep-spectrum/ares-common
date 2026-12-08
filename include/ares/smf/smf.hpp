@@ -146,6 +146,13 @@ class state_machine {
     void _invoke_run();
 
     void _set_initial_hierarchical();
+    void _set_initial_flat();
+
+    void _set_state_hierarchical(const state_t *next_state);
+    void _set_state_flat(const state_t *next_state);
+
+    void _run_state_hierarchical();
+    void _run_state_flat();
 
     const state_t *_get_initial_transition(const state_t *state_);
 
@@ -178,9 +185,10 @@ void state_machine<T, result_t, array_size, hierarchical,
     _prev_state = nullptr;
 
     if constexpr (hierarchical) {
-        // todo: hierarchical support here
+        // todo: figure out what is needed for hierarchical support
+        _set_initial_hierarchical();
     } else {
-        _invoke_entry();
+        _set_initial_flat();
     }
 }
 
@@ -207,22 +215,11 @@ void state_machine<T, result_t, array_size, hierarchical,
         return;
     }
 
-    // todo: hierarchical states
-
-    // end todo
-
-    _invoke_exit();
-
-    if (_terminate) {
-        return;
+    if constexpr (hierarchical) {
+        _set_state_hierarchical(next_state);
+    } else {
+        _set_state_flat(next_state);
     }
-
-    _prev_state = _current_state;
-    _current_state = next_state;
-
-    _invoke_transition();
-
-    _invoke_entry();
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -253,11 +250,11 @@ bool state_machine<T, result_t, array_size, hierarchical,
      */
     _clear_internal_state();
 
-    // todo: hierarchical states
-
-    // end todo
-
-    _invoke_run();
+    if constexpr (hierarchical) {
+        _run_state_hierarchical();
+    } else {
+        _run_state_flat();
+    }
 
     return !_terminate;
 }
@@ -277,8 +274,11 @@ const typename state_machine<T, result_t, array_size, hierarchical,
                              initial_transition>::state_t *
 state_machine<T, result_t, array_size, hierarchical,
               initial_transition>::current_executing_state() const {
-    // todo: hierarchical state machine
-    return _current_state;
+    if constexpr (hierarchical) {
+        return _executing;
+    } else {
+        return _current_state;
+    }
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -395,6 +395,38 @@ void state_machine<T, result_t, array_size, hierarchical,
         *topmost = _get_child_of(_current_state, nullptr);
 
     // todo
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_set_initial_flat() {
+    _invoke_entry();
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _set_state_flat(const state_t *next_state) {
+    _invoke_exit();
+
+    if (_terminate) {
+        return;
+    }
+
+    _prev_state = _current_state;
+    _current_state = next_state;
+
+    _invoke_transition();
+
+    _invoke_entry();
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_run_state_flat() {
+    _invoke_run();
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
