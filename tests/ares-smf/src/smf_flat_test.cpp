@@ -153,7 +153,7 @@ void state_c_entry(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
 ares::smf::state_result
 state_c_run(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
     test_object *obj = ares::container_of(&ctx, &test_object::ctx);
-    obj->ctx.set_state(STATE_D);
+    obj->ctx.set_state(obj->ctx.states()[STATE_D]);
     return ares::smf::EVENT_HANDLED;
 }
 

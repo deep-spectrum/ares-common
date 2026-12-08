@@ -103,8 +103,8 @@ class state_machine {
 
     // ideal for small state machines
     void set_state(T next_state);
-
     void set_state(const state_t *next_state);
+    void set_state(const state_t &next_state);
 
     void set_terminate(result_t result);
 
@@ -223,6 +223,13 @@ void state_machine<T, result_t, array_size, hierarchical,
     _invoke_transition();
 
     _invoke_entry();
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_state(const state_t &next_state) {
+    set_state(&next_state);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
