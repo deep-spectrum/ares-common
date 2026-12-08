@@ -138,7 +138,7 @@ state_b_run(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
         return ares::smf::EVENT_HANDLED;
     }
 
-    obj->ctx.set_state(&obj->ctx.states()[STATE_C]);
+    obj->ctx.set_state(&obj->ctx.states[STATE_C]);
     return ares::smf::EVENT_HANDLED;
 }
 
@@ -153,7 +153,7 @@ void state_c_entry(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
 ares::smf::state_result
 state_c_run(ares::smf::state_machine<test_state, int32_t, 4> &ctx) {
     test_object *obj = ares::container_of(&ctx, &test_object::ctx);
-    obj->ctx.set_state(obj->ctx.states()[STATE_D]);
+    obj->ctx.set_state(obj->ctx.states[STATE_D]);
     return ares::smf::EVENT_HANDLED;
 }
 
@@ -293,61 +293,61 @@ TEST(smf_tests, test_smf_flat_instrumented_normal) {
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 0: A_ENTRY, A_RUN, A_EXIT, B_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 1: B_RUN, B_EXIT, C_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 2: C_RUN, C_EXIT, D_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[9].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[9].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 3: D_RUN */
     ASSERT_EQ(test_obj.instrumentation.action_record[10].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[10].action,
               ares::smf::ACTION_RUN);
 
@@ -356,19 +356,19 @@ TEST(smf_tests, test_smf_flat_instrumented_normal) {
         << "Expected 3 transitions";
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].source,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].dest,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
 
     /* Verify no errors */
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
@@ -401,7 +401,7 @@ TEST(smf_tests, test_smf_flat_instrumented_entry_terminate) {
         << "Initial entry action should be recorded only";
 
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
@@ -436,36 +436,36 @@ TEST(smf_tests, test_smf_flat_instrumented_run_terminate) {
         << "Expected 5 action hooks before termination";
 
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     /* STATE_A -> STATE_B */
     ASSERT_EQ(test_obj.instrumentation.transition_log_count, 1);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
@@ -495,47 +495,47 @@ TEST(smf_tests, test_smf_flat_instrumented_exit_terminate) {
         << "Expected 9 action hooks";
 
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
               ares::smf::ACTION_ENTRY);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
               ares::smf::ACTION_EXIT);
 
@@ -545,14 +545,14 @@ TEST(smf_tests, test_smf_flat_instrumented_exit_terminate) {
         << "Expected 2 transitions";
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
@@ -586,61 +586,61 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state) {
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 0: A_ENTRY, A_RUN, A_EXIT, B_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 1: B_RUN, B_EXIT, C_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 2: C_RUN, C_EXIT, D_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[9].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[9].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 3: D_RUN */
     ASSERT_EQ(test_obj.instrumentation.action_record[10].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[10].action,
               ares::smf::ACTION_RUN);
 
@@ -649,19 +649,19 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state) {
         << "Expected 3 transitions";
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].source,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].dest,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
 
     /* Verify errors */
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 1);
@@ -702,61 +702,61 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state_ptr) {
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 0: A_ENTRY, A_RUN, A_EXIT, B_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 1: B_RUN, B_EXIT, C_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 2: C_RUN, C_EXIT, D_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[9].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[9].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 3: D_RUN */
     ASSERT_EQ(test_obj.instrumentation.action_record[10].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[10].action,
               ares::smf::ACTION_RUN);
 
@@ -765,19 +765,19 @@ TEST(smf_tests, test_smf_flat_instrumented_bad_state_ptr) {
         << "Expected 3 transitions";
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].source,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].dest,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
 
     /* Verify errors */
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 1);
@@ -820,71 +820,71 @@ TEST(smf_tests, test_smf_flat_instrumented_transition_in_exit) {
 
     /* Run -1: A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[0].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[0].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 0: A_ENTRY, A_RUN, A_EXIT, B_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[1].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[1].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[2].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[2].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[3].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[3].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 1: B_RUN, B_EXIT, C_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[4].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[4].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[5].state,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.action_record[5].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[6].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[6].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 2: C_RUN, C_EXIT, D_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[7].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[7].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[8].state,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.action_record[8].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[9].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[9].action,
               ares::smf::ACTION_ENTRY);
 
     /* Run 3: D_RUN, D_EXIT, A_ENTRY */
     ASSERT_EQ(test_obj.instrumentation.action_record[10].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[10].action,
               ares::smf::ACTION_RUN);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[11].state,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.action_record[11].action,
               ares::smf::ACTION_EXIT);
 
     ASSERT_EQ(test_obj.instrumentation.action_record[12].state,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.action_record[12].action,
               ares::smf::ACTION_ENTRY);
 
@@ -893,24 +893,24 @@ TEST(smf_tests, test_smf_flat_instrumented_transition_in_exit) {
         << "Expected 4 transitions";
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].source,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[0].dest,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].source,
-              &test_obj.ctx.states()[STATE_B]);
+              &test_obj.ctx.states[STATE_B]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[1].dest,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].source,
-              &test_obj.ctx.states()[STATE_C]);
+              &test_obj.ctx.states[STATE_C]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[2].dest,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
 
     ASSERT_EQ(test_obj.instrumentation.transition_record[3].source,
-              &test_obj.ctx.states()[STATE_D]);
+              &test_obj.ctx.states[STATE_D]);
     ASSERT_EQ(test_obj.instrumentation.transition_record[3].dest,
-              &test_obj.ctx.states()[STATE_A]);
+              &test_obj.ctx.states[STATE_A]);
 
     /* Verify errors */
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 1);

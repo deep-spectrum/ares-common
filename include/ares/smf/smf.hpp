@@ -93,13 +93,17 @@ class state_machine {
                               initial_transition>;
     using states_t = std::array<const state_t, array_size>;
 
-    explicit state_machine(const states_t &states,
+    const states_t states;
+
+    explicit state_machine(const states_t &states_arr,
                            const instrument_t &instrumentation = instrument_t())
-        : _states(states), _hooks(instrumentation) {
+        : states(states_arr), _hooks(instrumentation) {
         _check_states();
     }
 
     void set_initial(T init_state);
+    void set_initial(const state_t *init_state);
+    void set_initial(const state_t &init_state);
 
     // ideal for small state machines
     void set_state(T next_state);
@@ -114,11 +118,7 @@ class state_machine {
 
     const state_t *current_executing_state() const;
 
-    const states_t &states() const;
-
   private:
-    const states_t _states;
-
     const state_t *_current_state = nullptr;
     const state_t *_prev_state = nullptr;
     const state_t *_executing = nullptr;
@@ -283,20 +283,11 @@ state_machine<T, result_t, array_size, hierarchical,
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical,
-                             initial_transition>::states_t &
-state_machine<T, result_t, array_size, hierarchical,
-              initial_transition>::states() const {
-    return _states;
-}
-
-template <typename T, typename result_t, size_t array_size, bool hierarchical,
-          bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_check_states() const {
     std::unordered_set<T> seen;
 
-    for (const auto &it : _states) {
+    for (const auto &it : states) {
         // "contains" breaks with custom types
         // ReSharper disable once CppUseAssociativeContains
         if (seen.find(it.id) != seen.end()) {
@@ -314,12 +305,12 @@ const typename state_machine<T, result_t, array_size, hierarchical,
                              initial_transition>::state_t *
 state_machine<T, result_t, array_size, hierarchical,
               initial_transition>::_find_state_from_id(const T &id) const {
-    auto it = std::find_if(_states.begin(), _states.end(),
+    auto it = std::find_if(states.begin(), states.end(),
                            [id](const state<T, result_t, array_size> &item) {
                                return id == item.id;
                            });
 
-    if (it != _states.end()) {
+    if (it != states.end()) {
         return &(*it);
     }
 
