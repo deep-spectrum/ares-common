@@ -921,3 +921,74 @@ TEST(smf_tests, test_smf_flat_instrumented_transition_in_exit) {
     ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_A)
         << "Trying to transition in exit should not cause a state change";
 }
+
+static void duplicate_test1() {
+    const std::array<const ares::smf::state<test_state, int32_t, 4>, 4> test1 =
+        {
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_a_entry,
+                                                     .run = state_a_run,
+                                                     .exit = state_a_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+        };
+
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test1,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    // Should abort
+}
+
+static void duplicate_test2() {
+    const std::array<const ares::smf::state<test_state, int32_t, 4>, 4> test2 =
+        {
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_a_entry,
+                                                     .run = state_a_run,
+                                                     .exit = state_a_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_B,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_C,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+            ares::smf::state<test_state, int32_t, 4>{.id = STATE_A,
+                                                     .entry = state_b_entry,
+                                                     .run = state_b_run,
+                                                     .exit = state_b_exit},
+        };
+
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test2,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    // Should abort
+}
+
+TEST(smf_tests, duplicate_states) {
+    EXPECT_EXIT(duplicate_test1(), ::testing::KilledBySignal(SIGABRT), ".*");
+    EXPECT_EXIT(duplicate_test2(), ::testing::KilledBySignal(SIGABRT), ".*");
+}

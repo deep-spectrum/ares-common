@@ -14,7 +14,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <iostream>
 #include <type_traits>
+#include <unordered_set>
 
 namespace ares::smf {
 enum action_type {
@@ -84,14 +86,18 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 class state_machine {
   public:
-    using state_t = state<T, result_t, array_size, hierarchical, initial_transition>;
-    using instrument_t = instrumentation_hooks<T, result_t, array_size, hierarchical, initial_transition>;
+    using state_t =
+        state<T, result_t, array_size, hierarchical, initial_transition>;
+    using instrument_t =
+        instrumentation_hooks<T, result_t, array_size, hierarchical,
+                              initial_transition>;
     using states_t = std::array<const state_t, array_size>;
 
-    explicit state_machine(
-        const states_t &states,
-        const instrument_t &instrumentation = instrument_t())
-        : _states(states), _hooks(instrumentation) {}
+    explicit state_machine(const states_t &states,
+                           const instrument_t &instrumentation = instrument_t())
+        : _states(states), _hooks(instrumentation) {
+        _check_states();
+    }
 
     void set_initial(T init_state);
 
@@ -126,6 +132,8 @@ class state_machine {
 
     const instrument_t _hooks;
 
+    void _check_states() const;
+
     const state_t *_find_state_from_id(const T &id) const;
     void _clear_internal_state();
 
@@ -141,19 +149,24 @@ class state_machine {
 
     const state_t *_get_initial_transition(const state_t *state_);
 
-    bool _is_descendent_of(const state_t *test_state, const state_t *target_state);
+    bool _is_descendent_of(const state_t *test_state,
+                           const state_t *target_state);
     const state_t *_get_child_of(const state_t *states, const state_t *parent);
     const state_t *_get_lca_of(const state_t *src, const state_t *dest);
-    bool _execute_all_entry_actions(const state_t *new_state, const state_t *topmost);
+    bool _execute_all_entry_actions(const state_t *new_state,
+                                    const state_t *topmost);
     void _execute_ancestor_run_actions();
     bool _execute_all_exit_actions(const state_t *topmost);
 };
 
-    template <typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-    state_machine(
-        const std::array<state<T, result_t, array_size, hierarchical, initial_transition>, array_size>&,
-        const instrumentation_hooks<T, result_t, array_size, hierarchical, initial_transition>&
-    ) -> state_machine<T, result_t, array_size, hierarchical, initial_transition>;
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+state_machine(const std::array<state<T, result_t, array_size, hierarchical,
+                                     initial_transition>,
+                               array_size> &,
+              const instrumentation_hooks<T, result_t, array_size, hierarchical,
+                                          initial_transition> &)
+    -> state_machine<T, result_t, array_size, hierarchical, initial_transition>;
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
@@ -180,8 +193,10 @@ void state_machine<T, result_t, array_size, hierarchical,
     set_state(next_state_);
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-void state_machine<T, result_t, array_size, hierarchical, initial_transition>::set_state(const state_t *next_state) {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_state(const state_t *next_state) {
     if (!next_state) {
         _invoke_error(ERR_NULL_TRANSITION);
         return;
@@ -240,32 +255,62 @@ bool state_machine<T, result_t, array_size, hierarchical,
     return !_terminate;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::current_leaf_state() const {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::current_leaf_state() const {
     return _current_state;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::current_executing_state() const {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::current_executing_state() const {
     // todo: hierarchical state machine
     return _current_state;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::states_t & state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::states() const {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::states_t &
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::states() const {
     return _states;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::_find_state_from_id(const T &id) const {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_check_states() const {
+    std::unordered_set<T> seen;
+
+    for (const auto &it : _states) {
+        // "contains" breaks with custom types
+        // ReSharper disable once CppUseAssociativeContains
+        if (seen.find(it.id) != seen.end()) {
+            std::cerr << "Duplicate states detected\n";
+            std::abort();
+        }
+
+        seen.insert(it.id);
+    }
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::_find_state_from_id(const T &id) const {
     auto it = std::find_if(_states.begin(), _states.end(),
-                       [id](const state<T, result_t, array_size> &item) {
-                           return id == item.id;
-                       });
+                           [id](const state<T, result_t, array_size> &item) {
+                               return id == item.id;
+                           });
 
     if (it != _states.end()) {
         return &(*it);
@@ -343,17 +388,23 @@ void state_machine<T, result_t, array_size, hierarchical,
     }
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-void state_machine<T, result_t, array_size, hierarchical, initial_transition>::_set_initial_hierarchical() {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_set_initial_hierarchical() {
     _executing = _current_state;
-    const state<T, result_t, array_size, hierarchical, initial_transition> *topmost = _get_child_of(_current_state, nullptr);
+    const state<T, result_t, array_size, hierarchical, initial_transition>
+        *topmost = _get_child_of(_current_state, nullptr);
 
     // todo
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::_get_initial_transition(const state_t *state_) {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _get_initial_transition(const state_t *state_) {
     if constexpr (hierarchical && initial_transition) {
         const state<T, result_t, array_size, hierarchical, initial_transition>
             *ret = state_;
@@ -371,10 +422,12 @@ result_t, array_size, hierarchical, initial_transition>::_get_initial_transition
     }
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::_is_descendent_of(
-    const state_t *test_state, const state_t *target_state) {
-    for (const state_t *state_ = test_state; state_ != nullptr; state_ = state_->parent) {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _is_descendent_of(const state_t *test_state, const state_t *target_state) {
+    for (const state_t *state_ = test_state; state_ != nullptr;
+         state_ = state_->parent) {
         if (target_state->id == state_->id) {
             return true;
         }
@@ -383,9 +436,13 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::_
     return false;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::_get_child_of(const state_t *states, const state_t *parent) {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::_get_child_of(const state_t *states,
+                                                 const state_t *parent) {
     if (hierarchical) {
         const state_t *state_ = states;
 
@@ -402,10 +459,15 @@ result_t, array_size, hierarchical, initial_transition>::_get_child_of(const sta
     return nullptr;
 }
 
-template<typename T, typename result_t, size_t array_size, bool hierarchical, bool initial_transition>
-const typename state_machine<T, result_t, array_size, hierarchical, initial_transition>::state_t * state_machine<T,
-result_t, array_size, hierarchical, initial_transition>::_get_lca_of(const state_t *src, const state_t *dest) {
-    for (state_t *ancestor = src->parent; ancestor != nullptr; ancestor = ancestor->parent) {
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+const typename state_machine<T, result_t, array_size, hierarchical,
+                             initial_transition>::state_t *
+state_machine<T, result_t, array_size, hierarchical,
+              initial_transition>::_get_lca_of(const state_t *src,
+                                               const state_t *dest) {
+    for (state_t *ancestor = src->parent; ancestor != nullptr;
+         ancestor = ancestor->parent) {
         /* First common ancestor */
         if (_is_descendent_of(dest, ancestor)) {
             return ancestor;
