@@ -164,7 +164,7 @@ class state_machine {
     result_t _terminate_val;
 
     bool _new_state = false;
-    bool _terminate = false;
+    bool _terminate = true;
     bool _is_exit = false;
     bool _handled = false;
 
@@ -300,6 +300,10 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_state(const state_t *next_state) {
+    if (_terminate) {
+        return;
+    }
+
     if (!next_state) {
         _invoke_error(ERR_NULL_TRANSITION);
         return;
