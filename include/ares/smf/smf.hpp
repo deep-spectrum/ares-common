@@ -12,7 +12,7 @@
 #define ARES_SMF_HPP
 
 #include <array>
-#include <cstdint>
+#include <cassert>
 #include <functional>
 #include <iostream>
 #include <type_traits>
@@ -36,6 +36,15 @@ enum state_result {
     EVENT_PROPAGATE,
 };
 
+template <typename T, size_t N, typename F>
+auto make_hierarchical_state_array(std::array<T, N> &&source,
+                                   F &&stitching_lambda) {
+    stitching_lambda(source);
+
+    using TargetType = std::array<const T, N>;
+    return std::move(*reinterpret_cast<TargetType *>(&source));
+}
+
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 class state_machine;
@@ -43,20 +52,17 @@ class state_machine;
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 struct state {
-    T id;
-    std::function<void(state_machine<T, result_t, array_size, hierarchical,
-                                     initial_transition> &ctx)>
-        entry = nullptr;
-    std::function<state_result(
-        state_machine<T, result_t, array_size, hierarchical, initial_transition>
-            &ctx)>
-        run = nullptr;
-    std::function<void(state_machine<T, result_t, array_size, hierarchical,
-                                     initial_transition> &ctx)>
-        exit = nullptr;
+    using state_machine_t = state_machine<T, result_t, array_size, hierarchical,
+                                          initial_transition>;
 
-    std::conditional_t<hierarchical, state *, std::nullptr_t> parent = nullptr;
-    std::conditional_t<hierarchical && initial_transition, state *,
+    T id;
+    std::function<void(state_machine_t &ctx)> entry = nullptr;
+    std::function<state_result(state_machine_t &ctx)> run = nullptr;
+    std::function<void(state_machine_t &ctx)> exit = nullptr;
+
+    std::conditional_t<hierarchical, const state *, std::nullptr_t> parent =
+        nullptr;
+    std::conditional_t<hierarchical && initial_transition, const state *,
                        std::nullptr_t>
         initial = nullptr;
 };
@@ -64,22 +70,19 @@ struct state {
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 struct instrumentation_hooks {
-    std::function<void(
-        const state_machine<T, result_t, array_size, hierarchical,
-                            initial_transition> &ctx,
-        const state<T, result_t, array_size> *src,
-        const state<T, result_t, array_size> *dest)>
+    using state_machine_t = state_machine<T, result_t, array_size, hierarchical,
+                                          initial_transition>;
+    using state_t =
+        state<T, result_t, array_size, hierarchical, initial_transition>;
+
+    std::function<void(const state_machine_t &ctx, const state_t *src,
+                       const state_t *dest)>
         on_transition = nullptr;
-    std::function<void(
-        const state_machine<T, result_t, array_size, hierarchical,
-                            initial_transition> &ctx,
-        const state<T, result_t, array_size> &state, action_type type)>
+    std::function<void(const state_machine_t &ctx, const state_t &state,
+                       action_type type)>
         on_action = nullptr;
-    std::function<void(
-        const state_machine<T, result_t, array_size, hierarchical,
-                            initial_transition> &ctx,
-        error_code code)>
-        on_error = nullptr;
+    std::function<void(const state_machine_t &ctx, error_code code)> on_error =
+        nullptr;
 };
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -93,11 +96,44 @@ class state_machine {
                               initial_transition>;
     using states_t = std::array<const state_t, array_size>;
 
+  private:
+    template <typename PtrT>
+    static constexpr auto _remap_parent(PtrT original, const state_t *src,
+                                        const state_t *dest) {
+
+        if constexpr (std::is_same_v<PtrT, std::nullptr_t>) {
+            return nullptr;
+        } else {
+            if (original == nullptr) {
+                return static_cast<const state_t *>(nullptr);
+            }
+            return static_cast<const state_t *>(dest + (original - src));
+        }
+    }
+
+    bool _check_state_pointer_in_states(const state_t *ptr) const;
+    [[nodiscard]] bool _verify_state_pointers() const;
+
+    template <std::size_t... Is>
+    constexpr state_machine(const states_t &src, const instrument_t &hooks,
+                            std::index_sequence<Is...>)
+        : states{state_t{.id = src[Is].id,
+                         .entry = src[Is].entry,
+                         .run = src[Is].run,
+                         .exit = src[Is].exit,
+                         .parent = _remap_parent(src[Is].parent, src.data(),
+                                                 this->states.data())}...},
+          _hooks(hooks) {
+        assert(_verify_state_pointers());
+    }
+
+  public:
     const states_t states;
 
     explicit state_machine(const states_t &states_arr,
                            const instrument_t &instrumentation = instrument_t())
-        : states(states_arr), _hooks(instrumentation) {
+        : state_machine(states_arr, instrumentation,
+                        std::make_index_sequence<array_size>{}) {
         _check_states();
     }
 
@@ -177,6 +213,46 @@ state_machine(const std::array<state<T, result_t, array_size, hierarchical,
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _check_state_pointer_in_states(const state_t *ptr) const {
+    const state_t *begin = states.data();
+    const state_t *end = states.data() + states.size();
+
+    return std::less_equal<const state_t *>{}(begin, ptr) &&
+           std::less<const state_t *>{}(ptr, end);
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_verify_state_pointers() const {
+    if constexpr (hierarchical) {
+        for (const auto &it : states) {
+            if (it.parent == nullptr) {
+                continue;
+            }
+            if (!_check_state_pointer_in_states(it.parent)) {
+                return false;
+            }
+        }
+    }
+
+    if constexpr (hierarchical && initial_transition) {
+        for (const auto &it : states) {
+            if (it.initial == nullptr) {
+                continue;
+            }
+            if (!_check_state_pointer_in_states(it.initial)) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(T init_state) {
 
@@ -195,9 +271,20 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_initial(const state_t *init_state) {
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_initial(const state_t &init_state) {
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_state(T next_state) {
-    const state<T, result_t, array_size> *next_state_ =
-        _find_state_from_id(next_state);
+    const state_t *next_state_ = _find_state_from_id(next_state);
     set_state(next_state_);
 }
 
@@ -306,9 +393,7 @@ const typename state_machine<T, result_t, array_size, hierarchical,
 state_machine<T, result_t, array_size, hierarchical,
               initial_transition>::_find_state_from_id(const T &id) const {
     auto it = std::find_if(states.begin(), states.end(),
-                           [id](const state<T, result_t, array_size> &item) {
-                               return id == item.id;
-                           });
+                           [id](const state_t &item) { return id == item.id; });
 
     if (it != states.end()) {
         return &(*it);
@@ -407,6 +492,11 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _set_state_hierarchical(const state_t *next_state) {}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _set_state_flat(const state_t *next_state) {
     _invoke_exit();
 
@@ -421,6 +511,11 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
 
     _invoke_entry();
 }
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_run_state_hierarchical() {}
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>

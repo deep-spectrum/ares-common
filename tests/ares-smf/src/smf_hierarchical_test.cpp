@@ -7,3 +7,355 @@
  *
  * @author Tom Schmitz \<tschmitz@andrew.cmu.edu\>
  */
+
+#include <ares/smf/smf.hpp>
+#include <ares/util.hpp>
+#include <gtest/gtest.h>
+
+static constexpr int32_t SMF_RUN = 3;
+constexpr size_t TEST_MAX_ACTION_RECORDS = 64;
+constexpr size_t TEST_MAX_TRANSITION_RECORDS = 16;
+constexpr size_t TEST_MAX_ERROR_RECORDS = 4;
+
+namespace {
+enum test_state : size_t {
+    PARENT_AB = 0,
+    PARENT_C = 1,
+    STATE_A = 2,
+    STATE_B = 3,
+    STATE_C = 4,
+    STATE_D = 5,
+};
+
+enum terminate_action {
+    NONE,
+    PARENT_ENTRY,
+    PARENT_RUN,
+    PARENT_EXIT,
+    ENTRY,
+    RUN,
+    EXIT,
+};
+
+struct test_object {
+    ares::smf::state_machine<test_state, int32_t, 6, true> ctx;
+    terminate_action terminate = NONE;
+
+    struct {
+        struct {
+            const ares::smf::state<test_state, int32_t, 6, true> *state =
+                nullptr;
+            ares::smf::action_type action = ares::smf::ACTION_ENTRY;
+        } action_record[TEST_MAX_ACTION_RECORDS];
+
+        struct {
+            const ares::smf::state<test_state, int32_t, 6, true> *source =
+                nullptr;
+            const ares::smf::state<test_state, int32_t, 6, true> *dest =
+                nullptr;
+            int action_count = 0;
+        } transition_record[TEST_MAX_TRANSITION_RECORDS];
+
+        ares::smf::error_code error_record[TEST_MAX_ERROR_RECORDS] = {
+            ares::smf::ERR_NONE};
+
+        int action_log_count = 0;
+        int transition_log_count = 0;
+        int error_log_count = 0;
+    } instrumentation;
+};
+} // namespace
+
+static void
+parent_ab_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+parent_ab_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+parent_ab_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+static void
+parent_c_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+parent_c_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+parent_c_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+static void
+state_a_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+state_a_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+state_a_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+static void
+state_b_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+state_b_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+state_b_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+static void
+state_c_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+state_c_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+state_c_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+static void
+state_d_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static ares::smf::state_result
+state_d_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+static void
+state_d_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
+
+using HierarchicalState = ares::smf::state<test_state, int32_t, 6, true>;
+
+static const std::array<const HierarchicalState, 6> test_states =
+    ares::smf::make_hierarchical_state_array<HierarchicalState, 6>(
+        {
+            HierarchicalState{.id = PARENT_AB,
+                              .entry = parent_ab_entry,
+                              .run = parent_ab_run,
+                              .exit = parent_ab_exit},
+            HierarchicalState{.id = PARENT_C,
+                              .entry = parent_c_entry,
+                              .run = parent_c_run,
+                              .exit = parent_c_exit},
+            HierarchicalState{.id = STATE_A,
+                              .entry = state_a_entry,
+                              .run = state_a_run,
+                              .exit = state_a_exit},
+            HierarchicalState{.id = STATE_B,
+                              .entry = state_b_entry,
+                              .run = state_b_run,
+                              .exit = state_b_exit},
+            HierarchicalState{.id = STATE_C,
+                              .entry = state_c_entry,
+                              .run = state_c_run,
+                              .exit = state_c_exit},
+            HierarchicalState{.id = STATE_D,
+                              .entry = state_d_entry,
+                              .run = state_d_run,
+                              .exit = state_d_exit},
+        },
+        [](auto &tmp) {
+            tmp[STATE_A].parent = &tmp[PARENT_AB];
+            tmp[STATE_B].parent = &tmp[PARENT_AB];
+            tmp[STATE_C].parent = &tmp[PARENT_C];
+        });
+
+static void
+parent_ab_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == PARENT_ENTRY) {
+        obj->ctx.set_terminate(-1);
+    }
+}
+
+ares::smf::state_result
+parent_ab_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == PARENT_RUN) {
+        obj->ctx.set_terminate(-1);
+        return ares::smf::EVENT_PROPAGATE;
+    }
+
+    obj->ctx.set_state(&obj->ctx.states[STATE_B]);
+    return ares::smf::EVENT_PROPAGATE;
+}
+
+void parent_ab_exit(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == PARENT_EXIT) {
+        obj->ctx.set_terminate(-1);
+    }
+}
+
+void parent_c_entry(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+ares::smf::state_result
+parent_c_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+    /* Should not be reached in the normal flow since C handles event */
+    return ares::smf::EVENT_PROPAGATE;
+}
+
+void parent_c_exit(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+void state_a_entry(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == ENTRY) {
+        obj->ctx.set_terminate(-1);
+    }
+}
+
+ares::smf::state_result
+state_a_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+    /* Propagate to parent (PARENT_AB_RUN will handle) */
+    return ares::smf::EVENT_PROPAGATE;
+}
+
+void state_a_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+void state_b_entry(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+ares::smf::state_result
+state_b_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == RUN) {
+        obj->ctx.set_terminate(-1);
+        return ares::smf::EVENT_PROPAGATE;
+    }
+
+    obj->ctx.set_state(STATE_C);
+    return ares::smf::EVENT_PROPAGATE;
+}
+
+void state_b_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+void state_c_entry(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+ares::smf::state_result
+state_c_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+    obj->ctx.set_state(obj->ctx.states[STATE_D]);
+    return ares::smf::EVENT_HANDLED;
+}
+
+void state_c_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    test_object *obj = ares::container_of(&ctx, &test_object::ctx);
+
+    if (obj->terminate == EXIT) {
+        obj->ctx.set_terminate(-1);
+    }
+}
+
+void state_d_entry(
+    ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+ares::smf::state_result
+state_d_run(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+    return ares::smf::EVENT_PROPAGATE;
+}
+
+void state_d_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {
+    (void)ctx;
+}
+
+static void
+on_action(const ares::smf::state_machine<test_state, int32_t, 6, true> &ctx,
+          const ares::smf::state<test_state, int32_t, 6, true> &state,
+          ares::smf::action_type type) {
+    test_object *obj = ares::container_of(
+        const_cast<ares::smf::state_machine<test_state, int32_t, 6, true> *>(
+            &ctx),
+        &test_object::ctx);
+
+    if (obj->instrumentation.action_log_count < TEST_MAX_ACTION_RECORDS) {
+        obj->instrumentation
+            .action_record[obj->instrumentation.action_log_count]
+            .state = &state;
+        obj->instrumentation
+            .action_record[obj->instrumentation.action_log_count]
+            .action = type;
+        obj->instrumentation.action_log_count++;
+    }
+}
+
+static void
+on_transition(const ares::smf::state_machine<test_state, int32_t, 6, true> &ctx,
+              const ares::smf::state<test_state, int32_t, 6, true> *src,
+              const ares::smf::state<test_state, int32_t, 6, true> *dest) {
+    test_object *obj = ares::container_of(
+        const_cast<ares::smf::state_machine<test_state, int32_t, 6, true> *>(
+            &ctx),
+        &test_object::ctx);
+
+    if (obj->instrumentation.transition_log_count <
+        TEST_MAX_TRANSITION_RECORDS) {
+        obj->instrumentation
+            .transition_record[obj->instrumentation.transition_log_count]
+            .source = src;
+        obj->instrumentation
+            .transition_record[obj->instrumentation.transition_log_count]
+            .dest = dest;
+        obj->instrumentation
+            .transition_record[obj->instrumentation.transition_log_count]
+            .action_count = obj->instrumentation.action_log_count;
+        obj->instrumentation.transition_log_count++;
+    }
+}
+
+static void
+on_error(const ares::smf::state_machine<test_state, int32_t, 6, true> &ctx,
+         ares::smf::error_code code) {
+    test_object *obj = ares::container_of(
+        const_cast<ares::smf::state_machine<test_state, int32_t, 6, true> *>(
+            &ctx),
+        &test_object::ctx);
+
+    if (obj->instrumentation.error_log_count < TEST_MAX_ERROR_RECORDS) {
+        obj->instrumentation
+            .error_record[obj->instrumentation.error_log_count] = code;
+        obj->instrumentation.error_log_count++;
+    }
+}
+
+static int32_t
+run_fsm(test_object &test_obj,
+        const ares::smf::state<test_state, int32_t, 6, true> &initial,
+        terminate_action action) {
+    test_obj.terminate = action;
+    test_obj.ctx.set_state(initial);
+
+    for (int32_t i = 0; i < SMF_RUN; i++) {
+        if (!test_obj.ctx.run_state()) {
+            return i;
+        }
+    }
+
+    return SMF_RUN;
+}
+
+/*
+ * Normal hierarchical transitions: init(A), A propagates to PARENT_AB which
+ * transitions to B, B transitions to C (cross-parent), C transitions to D.
+ *
+ * Initial PARENT_AB_ENTRY, A_ENTRY not captured (hooks installed after init).
+ */
+TEST(smf_tests, test_smf_hierarchical_instrumented_normal) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 6, true>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error})};
+}
