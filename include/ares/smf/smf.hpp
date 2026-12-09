@@ -489,10 +489,24 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _set_initial_hierarchical(const state_t *init_state) {
     _executing = init_state;
-    const state<T, result_t, array_size, hierarchical, initial_transition>
-        *topmost = _get_child_of(init_state, nullptr);
+    /* topmost is the root ancestor of init_state, its parent == NULL */
+    const state_t *topmost = _get_child_of(init_state, nullptr);
 
-    // todo
+    /* Execute topmost state entry action, since _execute_all_entry_actions()
+     * doesn't
+     */
+    if (topmost->entry) {
+        _executing = topmost;
+        _invoke_entry(topmost);
+        _executing = init_state;
+    }
+
+    if (_terminate) {
+        /* No need to continue if terminate was set */
+        return;
+    }
+
+    _execute_all_entry_actions(init_state, topmost);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
