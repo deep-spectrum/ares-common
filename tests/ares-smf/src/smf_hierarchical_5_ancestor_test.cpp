@@ -5,8 +5,7 @@
  *
  * Hierarchy: P05 > P04 > P03 > P02 > P01 > {A, B}, C (root), D (root)
  *
- * set_initial(A): P05_ENTRY .. P01_ENTRY, A_ENTRY (not captured — hooks
- * installed after init)
+ * set_initial(A): P05_ENTRY .. P01_ENTRY, A_ENTRY
  *
  * Run 0: A_RUN (transitions to B, sibling under P01)
  *         -> A_EXIT, transition(A,B), B_ENTRY
@@ -419,7 +418,23 @@ TEST(smf_tests, test_smf_hierarchical_5_ancestors_instrumented) {
 
     run_fsm(test_obj);
 
+    /*
+     * Expected action trace:
+     *
+     * Run 0: A_RUN (transitions to B, sibling under P01)
+     *   A_RUN, A_EXIT, B_ENTRY
+     *
+     * Run 1: B_RUN (propagate), then ancestor runs bubble up,
+     *   P05_RUN transitions to C
+     *   B_RUN, P01_RUN, P02_RUN, P03_RUN, P04_RUN, P05_RUN
+     *   then exits: B_EXIT, P01_EXIT, P02_EXIT, P03_EXIT, P04_EXIT, P05_EXIT
+     *   then entry: C_ENTRY
+     *
+     * Run 2: C_RUN (transitions to D)
+     *   C_RUN, C_EXIT, D_ENTRY
+     */
     const std::array expected = {
+        /* Initial + Run 0 */
         action_record{.state = &test_obj.ctx.states[P05],
                       .action = ares::smf::ACTION_ENTRY},
         action_record{.state = &test_obj.ctx.states[P04],
@@ -438,7 +453,7 @@ TEST(smf_tests, test_smf_hierarchical_5_ancestors_instrumented) {
                       .action = ares::smf::ACTION_EXIT},
         action_record{.state = &test_obj.ctx.states[B],
                       .action = ares::smf::ACTION_ENTRY},
-
+        /* Run 1: leaf + ancestor runs */
         action_record{.state = &test_obj.ctx.states[B],
                       .action = ares::smf::ACTION_RUN},
         action_record{.state = &test_obj.ctx.states[P01],
@@ -451,7 +466,7 @@ TEST(smf_tests, test_smf_hierarchical_5_ancestors_instrumented) {
                       .action = ares::smf::ACTION_RUN},
         action_record{.state = &test_obj.ctx.states[P05],
                       .action = ares::smf::ACTION_RUN},
-
+        /* Run 1: exit chain (current=B, up to NULL) */
         action_record{.state = &test_obj.ctx.states[B],
                       .action = ares::smf::ACTION_EXIT},
         action_record{.state = &test_obj.ctx.states[P01],
@@ -464,10 +479,10 @@ TEST(smf_tests, test_smf_hierarchical_5_ancestors_instrumented) {
                       .action = ares::smf::ACTION_EXIT},
         action_record{.state = &test_obj.ctx.states[P05],
                       .action = ares::smf::ACTION_EXIT},
-
+        /* Run 1: entry into C */
         action_record{.state = &test_obj.ctx.states[C],
                       .action = ares::smf::ACTION_ENTRY},
-
+        /* Run 2 */
         action_record{.state = &test_obj.ctx.states[C],
                       .action = ares::smf::ACTION_RUN},
         action_record{.state = &test_obj.ctx.states[C],
