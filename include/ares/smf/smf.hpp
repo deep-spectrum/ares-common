@@ -520,7 +520,59 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _set_state_hierarchical(const state_t *next_state) {
-    // todo
+    const state_t *self = (_executing == next_state) ? next_state : nullptr;
+    const state_t *topmost;
+
+    if (_executing != next_state && _executing->parent == next_state->parent) {
+        /* Optimize sibling transitions (different states under same parent) */
+        topmost = _executing->parent;
+    } else if (_is_descendent_of(_executing, next_state)) {
+        /* new state is a parent of where we are now*/
+        topmost = next_state;
+    } else if (_is_descendent_of(next_state, _executing)) {
+        /* we are a parent of the new state */
+        topmost = _executing;
+    } else {
+        /* not directly related, find LCA */
+        topmost = _get_lca_of(_executing, next_state);
+    }
+
+    _is_exit = true;
+    _new_state = true;
+
+    /* call all exit actions up to (but not including) the topmost */
+    if (_execute_all_exit_actions(topmost)) {
+        /* No need to continue if terminate was set in the exit action */
+        return;
+    }
+
+    if (self != nullptr) {
+        _invoke_exit(self);
+
+        if (_terminate) {
+            return;
+        }
+    }
+
+    _is_exit = false;
+
+    next_state = _get_initial_transition(next_state);
+
+    _prev_state = _current_state;
+    _current_state = next_state;
+    _executing = next_state;
+
+    _invoke_transition();
+
+    if (self != nullptr && self->entry) {
+        _executing = self;
+        _invoke_entry(self);
+        if (_terminate) {
+            return;
+        }
+    }
+
+    _execute_all_entry_actions(next_state, topmost);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
