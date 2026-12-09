@@ -177,7 +177,7 @@ class state_machine {
 
     void _invoke_entry(const state_t *state_);
     void _invoke_exit(const state_t *state_);
-    void _invoke_run(const state_t *state_);
+    bool _invoke_run(const state_t *state_, state_result &rc);
 
     void _set_initial_hierarchical(const state_t *init_state);
     void _set_initial_flat();
@@ -472,12 +472,16 @@ void state_machine<T, result_t, array_size, hierarchical,
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
-void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_invoke_run(const state_t *state_) {
+bool state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_invoke_run(const state_t *state_,
+                                                    state_result &rc) {
     if (state_->run) {
         _invoke_action(state_, ACTION_RUN);
-        state_->run(*this);
+        rc = state_->run(*this);
+        return true;
     }
+
+    return false;
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -534,7 +538,8 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_run_state_flat() {
-    _invoke_run(_current_state);
+    state_result rc;
+    _invoke_run(_current_state, rc);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -648,6 +653,51 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _executing = _current_state;
 
     return false;
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_execute_ancestor_run_actions() {
+    /* Execute all run actions in reverse order */
+
+    /* Return if the current state terminated */
+    if (_terminate) {
+        return;
+    }
+
+    /* The child state either transitioned or handled it. Either way, stop
+     * propagating. */
+    if (_new_state || _handled) {
+        return;
+    }
+
+    /* Try to run parent run actions */
+    for (const state_t *tmp_state = _current_state->parent;
+         tmp_state != nullptr; tmp_state = tmp_state->parent) {
+        /* Keep track of where we are in case an ancestor calls set_state()  */
+        _executing = tmp_state;
+
+        /* Execute parent run action */
+        state_result rc;
+        bool run_invoked = _invoke_run(tmp_state, rc);
+
+        _handled = run_invoked && rc == EVENT_HANDLED;
+
+        /* No need to continue if terminate was set */
+        if (_terminate) {
+            _executing = _current_state;
+            return;
+        }
+
+        /* This state dealt with it. Stop propagating. */
+        if (_new_state || _handled) {
+            break;
+        }
+    }
+
+    /* All done executing the run actions */
+    _executing = _current_state;
 }
 } // namespace ares::smf
 
