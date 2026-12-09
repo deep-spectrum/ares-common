@@ -597,7 +597,13 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_run_state_hierarchical() {
-    // todo
+    _executing = _current_state;
+
+    state_result rc;
+    _invoke_run(_current_state, rc);
+    _handled = rc == EVENT_HANDLED;
+
+    _execute_ancestor_run_actions();
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
