@@ -353,6 +353,24 @@ run_fsm(test_object &test_obj,
     return SMF_RUN;
 }
 
+template <size_t N>
+static void
+check_action_log(const std::array<action_record, N> &expected_actions,
+                 test_object &test_obj) {
+    ASSERT_EQ(test_obj.instrumentation.action_log_count,
+              expected_actions.size())
+        << "Expected " << expected_actions.size() << " action hooks";
+
+    for (size_t i = 0; i < expected_actions.size(); i++) {
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].state,
+                  expected_actions[i].state)
+            << "Action " << i << ": wrong state";
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].action,
+                  expected_actions[i].action)
+            << "Action " << i << ": wrong action type";
+    }
+}
+
 /*
  * Normal hierarchical transitions: init(A), A propagates to PARENT_AB which
  * transitions to B, B transitions to C (cross-parent), C transitions to D.
@@ -406,18 +424,7 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_normal) {
                       .action = ares::smf::ACTION_ENTRY},
     };
 
-    ASSERT_EQ(test_obj.instrumentation.action_log_count,
-              expected_actions.size())
-        << "Expected " << expected_actions.size() << " action hooks";
-
-    for (size_t i = 0; i < expected_actions.size(); i++) {
-        ASSERT_EQ(test_obj.instrumentation.action_records[i].state,
-                  expected_actions[i].state)
-            << "Action " << i << ": wrong state";
-        ASSERT_EQ(test_obj.instrumentation.action_records[i].action,
-                  expected_actions[i].action)
-            << "Action " << i << ": wrong action type";
-    }
+    check_action_log(expected_actions, test_obj);
 
     ASSERT_EQ(test_obj.instrumentation.transition_log_count, 3);
 
@@ -458,18 +465,33 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_parent_entry_terminate) {
                       .action = ares::smf::ACTION_ENTRY},
     };
 
-    ASSERT_EQ(test_obj.instrumentation.action_log_count,
-              expected_actions.size())
-        << "Expected " << expected_actions.size() << " action hooks";
+    check_action_log(expected_actions, test_obj);
 
-    for (size_t i = 0; i < expected_actions.size(); i++) {
-        ASSERT_EQ(test_obj.instrumentation.action_records[i].state,
-                  expected_actions[i].state)
-            << "Action " << i << ": wrong state";
-        ASSERT_EQ(test_obj.instrumentation.action_records[i].action,
-                  expected_actions[i].action)
-            << "Action " << i << ": wrong action type";
-    }
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 0);
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
+}
+
+TEST(smf_tests, test_smf_hierarchical_instrumented_child_entry_terminate) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 6, true>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error})};
+
+    run_fsm(test_obj, test_obj.ctx.states[STATE_A], ENTRY);
+
+    const std::array expected_actions = {
+        /* Run 0 */
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_ENTRY},
+    };
+
+    check_action_log(expected_actions, test_obj);
 
     ASSERT_EQ(test_obj.instrumentation.transition_log_count, 0);
 
