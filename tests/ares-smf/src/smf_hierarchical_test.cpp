@@ -37,24 +37,25 @@ enum terminate_action {
     EXIT,
 };
 
+struct action_record {
+    const ares::smf::state<test_state, int32_t, 6, true> *state = nullptr;
+    ares::smf::action_type action = ares::smf::ACTION_ENTRY;
+};
+
+struct transition_record {
+    const ares::smf::state<test_state, int32_t, 6, true> *source = nullptr;
+    const ares::smf::state<test_state, int32_t, 6, true> *dest = nullptr;
+    int action_count = 0;
+};
+
 struct test_object {
     ares::smf::state_machine<test_state, int32_t, 6, true> ctx;
     terminate_action terminate = NONE;
 
     struct {
-        struct {
-            const ares::smf::state<test_state, int32_t, 6, true> *state =
-                nullptr;
-            ares::smf::action_type action = ares::smf::ACTION_ENTRY;
-        } action_record[TEST_MAX_ACTION_RECORDS];
+        action_record action_records[TEST_MAX_ACTION_RECORDS];
 
-        struct {
-            const ares::smf::state<test_state, int32_t, 6, true> *source =
-                nullptr;
-            const ares::smf::state<test_state, int32_t, 6, true> *dest =
-                nullptr;
-            int action_count = 0;
-        } transition_record[TEST_MAX_TRANSITION_RECORDS];
+        transition_record transition_records[TEST_MAX_TRANSITION_RECORDS];
 
         ares::smf::error_code error_record[TEST_MAX_ERROR_RECORDS] = {
             ares::smf::ERR_NONE};
@@ -288,10 +289,10 @@ on_action(const ares::smf::state_machine<test_state, int32_t, 6, true> &ctx,
 
     if (obj->instrumentation.action_log_count < TEST_MAX_ACTION_RECORDS) {
         obj->instrumentation
-            .action_record[obj->instrumentation.action_log_count]
+            .action_records[obj->instrumentation.action_log_count]
             .state = &state;
         obj->instrumentation
-            .action_record[obj->instrumentation.action_log_count]
+            .action_records[obj->instrumentation.action_log_count]
             .action = type;
         obj->instrumentation.action_log_count++;
     }
@@ -309,13 +310,13 @@ on_transition(const ares::smf::state_machine<test_state, int32_t, 6, true> &ctx,
     if (obj->instrumentation.transition_log_count <
         TEST_MAX_TRANSITION_RECORDS) {
         obj->instrumentation
-            .transition_record[obj->instrumentation.transition_log_count]
+            .transition_records[obj->instrumentation.transition_log_count]
             .source = src;
         obj->instrumentation
-            .transition_record[obj->instrumentation.transition_log_count]
+            .transition_records[obj->instrumentation.transition_log_count]
             .dest = dest;
         obj->instrumentation
-            .transition_record[obj->instrumentation.transition_log_count]
+            .transition_records[obj->instrumentation.transition_log_count]
             .action_count = obj->instrumentation.action_log_count;
         obj->instrumentation.transition_log_count++;
     }
@@ -341,7 +342,7 @@ run_fsm(test_object &test_obj,
         const ares::smf::state<test_state, int32_t, 6, true> &initial,
         terminate_action action) {
     test_obj.terminate = action;
-    test_obj.ctx.set_state(initial);
+    test_obj.ctx.set_initial(initial);
 
     for (int32_t i = 0; i < SMF_RUN; i++) {
         if (!test_obj.ctx.run_state()) {
@@ -366,4 +367,76 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_normal) {
                 .on_transition = on_transition,
                 .on_action = on_action,
                 .on_error = on_error})};
+
+    run_fsm(test_obj, test_obj.ctx.states[STATE_A], NONE);
+
+    const std::array expected_actions = {
+        /* Run 0 */
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_ENTRY},
+        /* Run 1 */
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_ENTRY},
+        /* Run 2 */
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[STATE_D],
+                      .action = ares::smf::ACTION_ENTRY},
+    };
+
+    ASSERT_EQ(test_obj.instrumentation.action_log_count,
+              expected_actions.size())
+        << "Expected " << expected_actions.size() << " action hooks";
+
+    for (size_t i = 0; i < expected_actions.size(); i++) {
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].state,
+                  expected_actions[i].state)
+            << "Action " << i << ": wrong state";
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].action,
+                  expected_actions[i].action)
+            << "Action " << i << ": wrong action type";
+    }
+
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 3);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[0].source,
+              &test_obj.ctx.states[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[0].dest,
+              &test_obj.ctx.states[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[1].source,
+              &test_obj.ctx.states[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[1].dest,
+              &test_obj.ctx.states[STATE_C]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[2].source,
+              &test_obj.ctx.states[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[2].dest,
+              &test_obj.ctx.states[STATE_D]);
+
+    ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_D);
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
