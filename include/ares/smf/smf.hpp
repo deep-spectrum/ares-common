@@ -17,6 +17,7 @@
 #include <iostream>
 #include <type_traits>
 #include <unordered_set>
+#include <algorithm>
 
 namespace ares::smf {
 enum action_type {
