@@ -1,7 +1,16 @@
 /**
  * @file smf_flat_test.cpp
  *
- * @brief
+ * @brief Flat Test Transition:
+ *
+ * A_ENTRY --> A_RUN --> A_EXIT --> B_ENTRY --> B_RUN --|
+ *                                                      |
+ * |----------------------------------------------------|
+ * |
+ * |--> B_EXIT --> C_ENTRY --> C_RUN --> C_EXIT --> D_ENTRY
+ *
+ * This version uses the instrumentation hooks to verify the exact
+ * sequence of actions and transitions.
  *
  * @date 12/4/26
  *

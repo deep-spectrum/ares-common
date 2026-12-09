@@ -1,7 +1,21 @@
 /**
  * @file smf_hierarchical_test.cpp
  *
- * @brief
+ * @brief Hierarchical Test Transition:
+ *
+ * Hierarchy: PARENT_AB{A, B}, PARENT_C{C}, D (all parents are roots)
+ *
+ * Normal flow after set_initial(A) (PARENT_AB_ENTRY, A_ENTRY during init,
+ * not captured — hooks installed after init):
+ *
+ * Run 0: A_RUN (propagate) --> PARENT_AB_RUN (transitions to B)
+ *         --> A_EXIT, transition(A,B), B_ENTRY
+ * Run 1: B_RUN (transitions to C)
+ *         --> B_EXIT, PARENT_AB_EXIT, transition(B,C), PARENT_C_ENTRY, C_ENTRY
+ * Run 2: C_RUN (transitions to D, returns HANDLED so PARENT_C_RUN not called)
+ *         --> C_EXIT, PARENT_C_EXIT, transition(C,D), D_ENTRY
+ *
+ * This version uses instrumentation hooks to verify action ordering.
  *
  * @date 12/4/26
  *
@@ -375,7 +389,7 @@ check_action_log(const std::array<action_record, N> &expected_actions,
  * Normal hierarchical transitions: init(A), A propagates to PARENT_AB which
  * transitions to B, B transitions to C (cross-parent), C transitions to D.
  *
- * Initial PARENT_AB_ENTRY, A_ENTRY not captured (hooks installed after init).
+ * Initial PARENT_AB_ENTRY, A_ENTRY not captured.
  */
 TEST(smf_tests, test_smf_hierarchical_instrumented_normal) {
     test_object test_obj{
@@ -448,6 +462,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_normal) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in parent entry — terminates during set_initial.
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_parent_entry_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -472,6 +489,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_parent_entry_terminate) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in child entry — terminates during set_initial.
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_child_entry_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -498,6 +518,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_child_entry_terminate) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in parent run: A_RUN propagates, PARENT_AB_RUN terminates.
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_parent_run_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -528,6 +551,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_parent_run_terminate) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in child run (B_RUN).
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_child_run_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -570,6 +596,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_child_run_terminate) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in parent exit.
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_parent_exit_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -616,6 +645,9 @@ TEST(smf_tests, test_smf_hierarchical_instrumented_parent_exit_terminate) {
     ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
 
+/*
+ * Terminate in child exit (C_EXIT).
+ */
 TEST(smf_tests, test_smf_hierarchical_instrumented_child_exit_terminate) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
