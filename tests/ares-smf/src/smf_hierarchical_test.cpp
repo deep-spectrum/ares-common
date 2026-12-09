@@ -110,39 +110,47 @@ state_d_exit(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx);
 
 using HierarchicalState = ares::smf::state<test_state, int32_t, 6, true>;
 
-static const std::array<const HierarchicalState, 6> test_states =
-    ares::smf::make_hierarchical_state_array<HierarchicalState, 6>(
-        {
-            HierarchicalState{.id = PARENT_AB,
-                              .entry = parent_ab_entry,
-                              .run = parent_ab_run,
-                              .exit = parent_ab_exit},
-            HierarchicalState{.id = PARENT_C,
-                              .entry = parent_c_entry,
-                              .run = parent_c_run,
-                              .exit = parent_c_exit},
-            HierarchicalState{.id = STATE_A,
-                              .entry = state_a_entry,
-                              .run = state_a_run,
-                              .exit = state_a_exit},
-            HierarchicalState{.id = STATE_B,
-                              .entry = state_b_entry,
-                              .run = state_b_run,
-                              .exit = state_b_exit},
-            HierarchicalState{.id = STATE_C,
-                              .entry = state_c_entry,
-                              .run = state_c_run,
-                              .exit = state_c_exit},
-            HierarchicalState{.id = STATE_D,
-                              .entry = state_d_entry,
-                              .run = state_d_run,
-                              .exit = state_d_exit},
-        },
-        [](auto &tmp) {
-            tmp[STATE_A].parent = &tmp[PARENT_AB];
-            tmp[STATE_B].parent = &tmp[PARENT_AB];
-            tmp[STATE_C].parent = &tmp[PARENT_C];
-        });
+static const std::array<const HierarchicalState, 6> test_states = {
+    HierarchicalState{
+        .id = PARENT_AB,
+        .entry = parent_ab_entry,
+        .run = parent_ab_run,
+        .exit = parent_ab_exit,
+    },
+    HierarchicalState{
+        .id = PARENT_C,
+        .entry = parent_c_entry,
+        .run = parent_c_run,
+        .exit = parent_c_exit,
+    },
+    HierarchicalState{
+        .id = STATE_A,
+        .entry = state_a_entry,
+        .run = state_a_run,
+        .exit = state_a_exit,
+        .parent = ares::smf::parent_ptr(test_states, PARENT_AB),
+    },
+    HierarchicalState{
+        .id = STATE_B,
+        .entry = state_b_entry,
+        .run = state_b_run,
+        .exit = state_b_exit,
+        .parent = ares::smf::parent_ptr(test_states, PARENT_AB),
+    },
+    HierarchicalState{
+        .id = STATE_C,
+        .entry = state_c_entry,
+        .run = state_c_run,
+        .exit = state_c_exit,
+        .parent = ares::smf::parent_ptr(test_states, PARENT_C),
+    },
+    HierarchicalState{
+        .id = STATE_D,
+        .entry = state_d_entry,
+        .run = state_d_run,
+        .exit = state_d_exit,
+    },
+};
 
 static void
 parent_ab_entry(ares::smf::state_machine<test_state, int32_t, 6, true> &ctx) {

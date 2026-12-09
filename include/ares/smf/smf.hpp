@@ -36,15 +36,6 @@ enum state_result {
     EVENT_PROPAGATE,
 };
 
-template <typename T, size_t N, typename F>
-auto make_hierarchical_state_array(std::array<T, N> &&source,
-                                   F &&stitching_lambda) {
-    stitching_lambda(source);
-
-    using TargetType = std::array<const T, N>;
-    return std::move(*reinterpret_cast<TargetType *>(&source));
-}
-
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 class state_machine;
@@ -66,6 +57,12 @@ struct state {
                        std::nullptr_t>
         initial = nullptr;
 };
+
+template <typename T, size_t N>
+constexpr const typename std::array<T, N>::value_type *
+parent_ptr(const std::array<T, N> &state_array, size_t parent_index) {
+    return &state_array[parent_index];
+}
 
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
