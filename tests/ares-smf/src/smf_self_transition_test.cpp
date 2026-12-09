@@ -415,6 +415,24 @@ static void run_fsm(test_object &test_obj, terminate_action action) {
     }
 }
 
+template <size_t N>
+static void
+check_action_log(const std::array<action_record, N> &expected_actions,
+                 test_object &test_obj) {
+    ASSERT_EQ(test_obj.instrumentation.action_log_count,
+              expected_actions.size())
+        << "Expected " << expected_actions.size() << " action hooks";
+
+    for (size_t i = 0; i < expected_actions.size(); i++) {
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].state,
+                  expected_actions[i].state)
+            << "Action " << i << ": wrong state";
+        ASSERT_EQ(test_obj.instrumentation.action_records[i].action,
+                  expected_actions[i].action)
+            << "Action " << i << ": wrong action type";
+    }
+}
+
 TEST(smf_tests, test_smf_self_transition_instrumented_normal) {
     test_object test_obj{
         .ctx = ares::smf::state_machine(
@@ -425,4 +443,96 @@ TEST(smf_tests, test_smf_self_transition_instrumented_normal) {
                              .on_error = on_error})};
 
     run_fsm(test_obj, NONE);
+
+    const std::array expected_actions = {
+        /* Run 0: A_RUN transitions to B (sibling under PARENT_AB) */
+        action_record{.state = &test_obj.ctx.states[ROOT],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_A],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_ENTRY},
+
+        /* Run 1: B_RUN (1st time, HANDLED — no propagation, no transition) */
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_RUN},
+
+        /* Run 2: B_RUN (2nd, PROPAGATE) -> PARENT_AB_RUN (transitions to C) */
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_B],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_AB],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_ENTRY},
+
+        /* Run 3: C_RUN (1st, PROPAGATE) -> PARENT_C_RUN (self-transition) */
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_ENTRY},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_ENTRY},
+
+        /* Run 4: C_RUN (2nd, transitions to D) */
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_RUN},
+        action_record{.state = &test_obj.ctx.states[STATE_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[PARENT_C],
+                      .action = ares::smf::ACTION_EXIT},
+        action_record{.state = &test_obj.ctx.states[STATE_D],
+                      .action = ares::smf::ACTION_ENTRY},
+    };
+
+    check_action_log(expected_actions, test_obj);
+
+    /* Transitions: A->B, B->C, C->C (self via parent), C->D */
+    ASSERT_EQ(test_obj.instrumentation.transition_log_count, 4);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[0].source,
+              &test_obj.ctx.states[STATE_A]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[0].dest,
+              &test_obj.ctx.states[STATE_B]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[1].source,
+              &test_obj.ctx.states[STATE_B]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[1].dest,
+              &test_obj.ctx.states[STATE_C]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[2].source,
+              &test_obj.ctx.states[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[2].dest,
+              &test_obj.ctx.states[STATE_C]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[3].source,
+              &test_obj.ctx.states[STATE_C]);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[3].dest,
+              &test_obj.ctx.states[STATE_D]);
+
+    ASSERT_EQ(test_obj.instrumentation.transition_records[0].action_count, 5);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[1].action_count, 11);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[2].action_count, 17);
+    ASSERT_EQ(test_obj.instrumentation.transition_records[3].action_count, 22);
+
+    ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_D);
+
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 0);
 }
