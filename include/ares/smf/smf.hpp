@@ -95,8 +95,8 @@ class state_machine {
 
   private:
     template <typename PtrT>
-    static constexpr auto _remap_parent(PtrT original, const state_t *src,
-                                        const state_t *dest) {
+    static constexpr auto _remap_ptr(PtrT original, const state_t *src,
+                                     const state_t *dest) {
 
         if constexpr (std::is_same_v<PtrT, std::nullptr_t>) {
             return nullptr;
@@ -114,12 +114,16 @@ class state_machine {
     template <std::size_t... Is>
     constexpr state_machine(const states_t &src, const instrument_t &hooks,
                             std::index_sequence<Is...>)
-        : states{state_t{.id = src[Is].id,
-                         .entry = src[Is].entry,
-                         .run = src[Is].run,
-                         .exit = src[Is].exit,
-                         .parent = _remap_parent(src[Is].parent, src.data(),
-                                                 this->states.data())}...},
+        : states{state_t{
+              .id = src[Is].id,
+              .entry = src[Is].entry,
+              .run = src[Is].run,
+              .exit = src[Is].exit,
+              .parent =
+                  _remap_ptr(src[Is].parent, src.data(), this->states.data()),
+              .initial =
+                  _remap_ptr(src[Is].initial, src.data(), this->states.data()),
+          }...},
           _hooks(hooks) {
         // TODO: Wrap asserts so messages can also be included
         assert(_verify_state_pointers());
@@ -680,7 +684,7 @@ const typename state_machine<T, result_t, array_size, hierarchical,
 state_machine<T, result_t, array_size, hierarchical,
               initial_transition>::_get_lca_of(const state_t *src,
                                                const state_t *dest) {
-    for (state_t *ancestor = src->parent; ancestor != nullptr;
+    for (const state_t *ancestor = src->parent; ancestor != nullptr;
          ancestor = ancestor->parent) {
         /* First common ancestor */
         if (_is_descendent_of(dest, ancestor)) {
