@@ -699,6 +699,27 @@ void state_machine<T, result_t, array_size, hierarchical,
     /* All done executing the run actions */
     _executing = _current_state;
 }
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _execute_all_exit_actions(const state_t *topmost) {
+    const state_t *tmp_state = _executing;
+
+    for (const state_t *to_execute = _current_state;
+         to_execute != nullptr && to_execute != topmost;
+         to_execute = to_execute->parent) {
+        _invoke_exit(to_execute);
+        if (_terminate) {
+            _executing = tmp_state;
+            return true;
+        }
+    }
+
+    _executing = tmp_state;
+
+    return false;
+}
 } // namespace ares::smf
 
 #endif // ARES_SMF_HPP
