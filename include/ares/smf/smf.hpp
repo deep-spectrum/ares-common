@@ -181,7 +181,7 @@ class state_machine {
     void _invoke_exit();
     void _invoke_run();
 
-    void _set_initial_hierarchical();
+    void _set_initial_hierarchical(const state_t *init_state);
     void _set_initial_flat();
 
     void _set_state_hierarchical(const state_t *next_state);
@@ -255,14 +255,22 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(T init_state) {
+    set_initial(_find_state_from_id(init_state));
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_initial(const state_t *init_state) {
+
+    init_state = _get_initial_transition(init_state);
 
     _clear_internal_state();
-    _current_state = _get_initial_transition(_find_state_from_id(init_state));
+    _current_state = init_state;
     _prev_state = nullptr;
 
     if constexpr (hierarchical) {
-        // todo: figure out what is needed for hierarchical support
-        _set_initial_hierarchical();
+        _set_initial_hierarchical(init_state);
     } else {
         _set_initial_flat();
     }
@@ -271,13 +279,8 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::set_initial(const state_t *init_state) {
-}
-
-template <typename T, typename result_t, size_t array_size, bool hierarchical,
-          bool initial_transition>
-void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(const state_t &init_state) {
+    set_initial(&init_state);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -473,11 +476,11 @@ void state_machine<T, result_t, array_size, hierarchical,
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
-void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_set_initial_hierarchical() {
-    _executing = _current_state;
+void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _set_initial_hierarchical(const state_t *init_state) {
+    _executing = init_state;
     const state<T, result_t, array_size, hierarchical, initial_transition>
-        *topmost = _get_child_of(_current_state, nullptr);
+        *topmost = _get_child_of(init_state, nullptr);
 
     // todo
 }
@@ -492,7 +495,9 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
-    _set_state_hierarchical(const state_t *next_state) {}
+    _set_state_hierarchical(const state_t *next_state) {
+    // todo
+}
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
@@ -515,7 +520,9 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_run_state_hierarchical() {}
+                   initial_transition>::_run_state_hierarchical() {
+    // todo
+}
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
