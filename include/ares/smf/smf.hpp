@@ -121,6 +121,7 @@ class state_machine {
                          .parent = _remap_parent(src[Is].parent, src.data(),
                                                  this->states.data())}...},
           _hooks(hooks) {
+        // TODO: Wrap asserts so messages can also be included
         assert(_verify_state_pointers());
     }
 
@@ -170,13 +171,13 @@ class state_machine {
     const state_t *_find_state_from_id(const T &id) const;
     void _clear_internal_state();
 
-    void _invoke_action(action_type action);
+    void _invoke_action(const state_t *state_, action_type action);
     void _invoke_error(error_code code);
     void _invoke_transition();
 
-    void _invoke_entry();
-    void _invoke_exit();
-    void _invoke_run();
+    void _invoke_entry(const state_t *state_);
+    void _invoke_exit(const state_t *state_);
+    void _invoke_run(const state_t *state_);
 
     void _set_initial_hierarchical(const state_t *init_state);
     void _set_initial_flat();
@@ -260,6 +261,9 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(const state_t *init_state) {
 
+    // todo
+    assert(_check_state_pointer_in_states(init_state));
+
     init_state = _get_initial_transition(init_state);
 
     _clear_internal_state();
@@ -296,6 +300,9 @@ void state_machine<T, result_t, array_size, hierarchical,
         _invoke_error(ERR_NULL_TRANSITION);
         return;
     }
+
+    // todo
+    assert(_check_state_pointer_in_states(next_state));
 
     if (_is_exit) {
         _invoke_error(ERR_TRANSITION_IN_EXIT);
@@ -378,6 +385,7 @@ void state_machine<T, result_t, array_size, hierarchical,
         // "contains" breaks with custom types
         // ReSharper disable once CppUseAssociativeContains
         if (seen.find(it.id) != seen.end()) {
+            // todo: assert
             std::cerr << "Duplicate states detected\n";
             std::abort();
         }
@@ -415,9 +423,10 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_invoke_action(action_type action) {
+                   initial_transition>::_invoke_action(const state_t *state_,
+                                                       action_type action) {
     if (_hooks.on_action) {
-        _hooks.on_action(*this, *_current_state, action);
+        _hooks.on_action(*this, *state_, action);
     }
 }
 
@@ -442,21 +451,21 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_invoke_entry() {
-    if (_current_state->entry) {
-        _invoke_action(ACTION_ENTRY);
-        _current_state->entry(*this);
+                   initial_transition>::_invoke_entry(const state_t *state_) {
+    if (state_->entry) {
+        _invoke_action(state_, ACTION_ENTRY);
+        state_->entry(*this);
     }
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_invoke_exit() {
-    if (_current_state->exit) {
+                   initial_transition>::_invoke_exit(const state_t *state_) {
+    if (state_->exit) {
         _is_exit = true;
-        _invoke_action(ACTION_EXIT);
-        _current_state->exit(*this);
+        _invoke_action(state_, ACTION_EXIT);
+        state_->exit(*this);
         _is_exit = false;
     }
 }
@@ -464,10 +473,10 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::_invoke_run() {
-    if (_current_state->run) {
-        _invoke_action(ACTION_RUN);
-        _current_state->run(*this);
+                   initial_transition>::_invoke_run(const state_t *state_) {
+    if (state_->run) {
+        _invoke_action(state_, ACTION_RUN);
+        state_->run(*this);
     }
 }
 
@@ -486,7 +495,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_set_initial_flat() {
-    _invoke_entry();
+    _invoke_entry(_current_state);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -500,7 +509,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _set_state_flat(const state_t *next_state) {
-    _invoke_exit();
+    _invoke_exit(_current_state);
 
     if (_terminate) {
         return;
@@ -511,7 +520,7 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
 
     _invoke_transition();
 
-    _invoke_entry();
+    _invoke_entry(_current_state);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -525,7 +534,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_run_state_flat() {
-    _invoke_run();
+    _invoke_run(_current_state);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -557,7 +566,7 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _is_descendent_of(const state_t *test_state, const state_t *target_state) {
     for (const state_t *state_ = test_state; state_ != nullptr;
          state_ = state_->parent) {
-        if (target_state->id == state_->id) {
+        if (target_state == state_) {
             return true;
         }
     }
@@ -570,13 +579,12 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 const typename state_machine<T, result_t, array_size, hierarchical,
                              initial_transition>::state_t *
 state_machine<T, result_t, array_size, hierarchical,
-              initial_transition>::_get_child_of(const state_t *states,
+              initial_transition>::_get_child_of(const state_t *states_,
                                                  const state_t *parent) {
     if (hierarchical) {
-        const state_t *state_ = states;
+        const state_t *state_ = states_;
 
         while (state_ != nullptr) {
-            // TODO: Figure out how to deal with comparing states
             if (state_->parent == parent) {
                 return state_;
             }
@@ -604,6 +612,42 @@ state_machine<T, result_t, array_size, hierarchical,
     }
 
     return nullptr;
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
+    _execute_all_entry_actions(const state_t *new_state,
+                               const state_t *topmost) {
+    if (new_state == topmost) {
+        /* There are no child states, so do nothing */
+        return false;
+    }
+
+    for (const state_t *to_execute = _get_child_of(new_state, topmost);
+         to_execute != nullptr && to_execute != new_state;
+         to_execute = _get_child_of(new_state, to_execute)) {
+        /* Keep track of the executing entry action in case it calls
+         * set_state()
+         */
+        _executing = to_execute;
+        _invoke_entry(to_execute);
+        if (_terminate) {
+            _executing = _current_state;
+            return true;
+        }
+    }
+
+    _executing = new_state;
+    _invoke_entry(new_state);
+    if (_terminate) {
+        _executing = _current_state;
+        return true;
+    }
+
+    _executing = _current_state;
+
+    return false;
 }
 } // namespace ares::smf
 
