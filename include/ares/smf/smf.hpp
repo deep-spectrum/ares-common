@@ -12,6 +12,7 @@
 #define ARES_SMF_HPP
 
 #include <algorithm>
+#include <ares/assert.h>
 #include <array>
 #include <cassert>
 #include <functional>
@@ -255,8 +256,8 @@ class state_machine {
                   _remap_ptr(src[Is].initial, src.data(), this->states.data()),
           }...},
           _hooks(hooks) {
-        // TODO: Wrap asserts so messages can also be included
-        assert(_verify_state_pointers());
+        ASSERT(_verify_state_pointers(),
+               "State pointers did not remap correctly");
     }
 
   public:

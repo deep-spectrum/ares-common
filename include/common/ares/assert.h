@@ -46,10 +46,19 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
 
 #define Z_ASSERT_NO_MSG(test)      Z_ASSERT_NO_MSG_IMPL(test)
 
+#define Z_ASSERT_PRINT_IMPL(fmt)   (void)fprintf(stderr, fmt)
+#define Z_ASSERT_PRINT_FMT_IMPL(fmt, ...)                                      \
+    (void)fprintf(stderr, fmt, __VA_ARGS__)
+
+#define Z_ASSERT_PRINT(fmt, ...)                                               \
+    COND_CODE_0(IS_EMPTY(__VA_ARGS__),                                         \
+                (Z_ASSERT_PRINT_FMT_IMPL(fmt, __VA_ARGS__)),                   \
+                (Z_ASSERT_PRINT_IMPL(fmt)))
+
 #define Z_ASSERT_MSG_IMPL(test, fmt, ...)                                      \
     do {                                                                       \
         if (!(test)) {                                                         \
-            fprintf(stderr, fmt, __VA_ARGS__);                                 \
+            Z_ASSERT_PRINT(fmt, __VA_ARGS__);                                  \
             Z_ASSERT_FAIL(test);                                               \
         }                                                                      \
     } while (0)
