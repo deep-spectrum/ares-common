@@ -155,7 +155,7 @@ extern "C" {
 #endif
 
 #ifndef likely
-#define likely(cond)
+#define likely(cond) __glibc_likely(cond)
 #endif
 
 #if __cplusplus
