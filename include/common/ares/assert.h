@@ -17,6 +17,7 @@ extern "C" {
 #include <stdbool.h>
 #endif
 
+#include <execinfo.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -29,6 +30,27 @@ extern "C" {
 #define ASSERT_UNREACHABLE() (void)0
 
 #else
+
+#ifndef MAX_BACKTRACE_SIZE
+#define MAX_BACKTRACE_SIZE 256
+#endif
+
+#define Z_ASSERT_PRINT_BACKTRACE()                                             \
+    do {                                                                       \
+        unsigned int nptrs;                                                    \
+        void *buffer[MAX_BACKTRACE_SIZE];                                      \
+        char **strings;                                                        \
+        nptrs = backtrace(buffer, MAX_BACKTRACE_SIZE);                         \
+        strings = backtrace_symbols(buffer, nptrs);                            \
+        if (strings == NULL) {                                                 \
+            break;                                                             \
+        }                                                                      \
+        for (unsigned int j = 0; j < nptrs; j++) {                             \
+            (void)fprintf(stderr, "%s\n", strings[j]);                         \
+        }                                                                      \
+        free(strings);                                                         \
+        fprintf(stderr, "\n");                                                 \
+    } while (0)
 
 __attribute__((noreturn)) static inline void
 __z_assert_fail(const char *assertion, const char *file, unsigned int line,
@@ -57,6 +79,7 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
 #define Z_ASSERT_MSG_IMPL(test, fmt, ...)                                      \
     do {                                                                       \
         if (!(test)) {                                                         \
+            Z_ASSERT_PRINT_BACKTRACE();                                        \
             Z_ASSERT_PRINT(fmt, __VA_ARGS__);                                  \
             Z_ASSERT_FAIL(test);                                               \
         }                                                                      \
@@ -68,6 +91,12 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
     COND_CODE_0(IS_EMPTY(__VA_ARGS__), (Z_ASSERT_MSG(test, __VA_ARGS__)),      \
                 (Z_ASSERT_NO_MSG(test)))
 
+/**
+ *
+ *
+ * @param test Condition to check. A fatal error is raised if it is false.
+ * @param ... Optional message format string followed by its arguments.
+ */
 #define ASSERT(test, ...)   Z_ASSERT_IMPL(test, __VA_ARGS__)
 #define ASSERT_NO_MSG(test) Z_ASSERT_NO_MSG(test)
 #define ASSERT_UNREACHABLE()                                                   \

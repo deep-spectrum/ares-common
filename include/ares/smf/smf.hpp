@@ -619,7 +619,7 @@ void state_machine<T, result_t, array_size, hierarchical,
     for (const auto &it : states) {
         // "contains" breaks with custom types
         // ReSharper disable once CppUseAssociativeContains
-        ASSERT(seen.find(it.id) != seen.end(),
+        ASSERT(seen.find(it.id) == seen.end(),
                "All the states in the states array must have unique IDs");
 
         seen.insert(it.id);
