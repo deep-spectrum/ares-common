@@ -1,7 +1,7 @@
 /**
  * @file smf.hpp
  *
- * @brief
+ * @brief Ares state machine framework
  *
  * @date 12/3/26
  *
@@ -11,29 +11,48 @@
 #ifndef ARES_SMF_HPP
 #define ARES_SMF_HPP
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <functional>
 #include <iostream>
 #include <type_traits>
 #include <unordered_set>
-#include <algorithm>
 
 namespace ares::smf {
+/**
+ * The different action types for state machine instrumentation.
+ */
 enum action_type {
-    ACTION_ENTRY,
-    ACTION_RUN,
-    ACTION_EXIT,
+    ACTION_ENTRY, ///< State entry function is being invoked.
+    ACTION_RUN,   ///< State run function is being invoked.
+    ACTION_EXIT,  ///< State exit function is being invoked.
 };
 
+/**
+ * The different error codes for state machine instrumentation.
+ */
 enum error_code {
-    ERR_NONE,
-    ERR_TRANSITION_IN_EXIT,
-    ERR_NULL_TRANSITION,
+    ERR_NONE,               ///< No error.
+    ERR_TRANSITION_IN_EXIT, ///< Attempted to transition to a different state
+                            ///< from a state exit function.
+    ERR_NULL_TRANSITION,    ///< Invalid transition detected.
 };
 
+/**
+ * The state run result.
+ */
 enum state_result {
+    /**
+     * State action handled. Returning this will stop run event propagation to
+     * the parent states in a hierarchical state machine.
+     */
     EVENT_HANDLED,
+
+    /**
+     * Propagate the event to the parent state. This has no effect in a flat
+     * state machine.
+     */
     EVENT_PROPAGATE,
 };
 
@@ -41,30 +60,105 @@ template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 class state_machine;
 
+/**
+ * @struct state
+ *
+ * General state for a state machine.
+ *
+ * @tparam T The state id type. This is usually an enumeration.
+ * @tparam result_t The result type.
+ * @tparam array_size The array size for the array of states.
+ * @tparam hierarchical Flag indicating if the state machine is flat or not.
+ * @tparam initial_transition Flag indicating if the hierarchical state machine
+ * uses initial transitions. This does nothing if the hierarchical flag is @p
+ * false.
+ */
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 struct state {
     using state_machine_t = state_machine<T, result_t, array_size, hierarchical,
                                           initial_transition>;
 
+    /**
+     * The state id. This must be unique in the state machine.
+     */
     T id;
+
+    /**
+     * Optional method that will be run when this state is entered.
+     *
+     * @param[in] ctx Reference to the state machine object.
+     */
     std::function<void(state_machine_t &ctx)> entry = nullptr;
+
+    /**
+     * Optional method that will be run repeatedly during state machine loop.
+     *
+     * @param[in] ctx Reference to the state machine object.
+     *
+     * @return If the event should be propagated to parent states or not.
+     * Ignored for flat state machines.
+     */
     std::function<state_result(state_machine_t &ctx)> run = nullptr;
+
+    /**
+     * Optional method that will be run when this state exits.
+     *
+     * @param[in] ctx Reference to the state machine object.
+     */
     std::function<void(state_machine_t &ctx)> exit = nullptr;
 
+    /**
+     * Optional parent state that contains common entry/run/exit implementation
+     * among various child states.
+     *
+     * entry: Parent function executes BEFORE child function.
+     * run: Parent function executes AFTER child function.
+     * exit: Parent function executes AFTER child function.
+     *
+     * @note When transitioning between two child states with a shared parent,
+     * that parent's entry and exit functions do not execute.
+     */
     std::conditional_t<hierarchical, const state *, std::nullptr_t> parent =
         nullptr;
+
+    /**
+     * Optional initial transition state. nullptr for leaf states.
+     */
     std::conditional_t<hierarchical && initial_transition, const state *,
                        std::nullptr_t>
         initial = nullptr;
 };
 
+/**
+ * Helper function for retrieving state pointers for the parent state pointer
+ * and initial state pointer.
+ *
+ * @tparam T The state type.
+ * @tparam N The array size.
+ * @param state_array The state array to retrieve the pointer from.
+ * @param parent_index The index of the parent or initial state.
+ * @return Pointer to the specified state.
+ */
 template <typename T, size_t N>
 constexpr const typename std::array<T, N>::value_type *
-parent_ptr(const std::array<T, N> &state_array, size_t parent_index) {
+state_ptr(const std::array<T, N> &state_array, size_t parent_index) {
     return &state_array[parent_index];
 }
 
+/**
+ * @struct instrumentation_hooks
+ *
+ * Collection of optional instrumentation hooks.
+ *
+ * @tparam T The state id type. This is usually an enumeration.
+ * @tparam result_t The result type.
+ * @tparam array_size The state array size.
+ * @tparam hierarchical Flag indicating if the state machine is flat or not.
+ * @tparam initial_transition Flag indicating if the hierarchical state machine
+ * uses initial transitions. This does nothing if the hierarchical flag is @p
+ * false.
+ */
 template <typename T, typename result_t, size_t array_size,
           bool hierarchical = false, bool initial_transition = false>
 struct instrumentation_hooks {
@@ -73,16 +167,51 @@ struct instrumentation_hooks {
     using state_t =
         state<T, result_t, array_size, hierarchical, initial_transition>;
 
+    /**
+     * Hook called on transition.
+     *
+     * @param[in] ctx Reference to the state machine object.
+     * @param[in] src Pointer to the state being transitioned from.
+     * @param[in] dest Pointer to the state being transitioned to.
+     */
     std::function<void(const state_machine_t &ctx, const state_t *src,
                        const state_t *dest)>
         on_transition = nullptr;
+
+    /**
+     * Hook called on entry/run/exit actions.
+     *
+     * @param[in] Reference to the state machine object.
+     * @param[in] state Reference to the state whose action is about to execute.
+     * @param[in] type Which action is about to execute.
+     */
     std::function<void(const state_machine_t &ctx, const state_t &state,
                        action_type type)>
         on_action = nullptr;
+
+    /**
+     * Hook called when an invalid operation is detected.
+     *
+     * @param[in] Reference to the state machine object.
+     * @param[in] code The invalid operation that took place.
+     */
     std::function<void(const state_machine_t &ctx, error_code code)> on_error =
         nullptr;
 };
 
+/**
+ * @class state_machine
+ *
+ * Class that handles running the state machine.
+ *
+ * @tparam T The state id type. This is usually an enumeration.
+ * @tparam result_t The result type.
+ * @tparam array_size The state array size.
+ * @tparam hierarchical Flag indicating if the state machine is flat or not.
+ * @tparam initial_transition Flag indicating if the hierarchical state machine
+ * uses initial transitions. This does nothing if the hierarchical flag is @p
+ * false.
+ */
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 class state_machine {
@@ -131,8 +260,18 @@ class state_machine {
     }
 
   public:
+    /**
+     * The states associated with the state machine object.
+     */
     const states_t states;
 
+    /**
+     * Constructor.
+     *
+     * @param[in] states_arr The array of states associated with the state
+     * machine object.
+     * @param[in] instrumentation Instrumentation hooks.
+     */
     explicit state_machine(const states_t &states_arr,
                            const instrument_t &instrumentation = instrument_t())
         : state_machine(states_arr, instrumentation,
@@ -140,21 +279,107 @@ class state_machine {
         _check_states();
     }
 
+    /**
+     * Initializes the state machine object for a new run and sets its initial
+     * state.
+     *
+     * @param[in] init_state The initial state ID.
+     *
+     * @note Using the ID is not recommended for performance critical state
+     * machines.
+     */
     void set_initial(T init_state);
+
+    /**
+     * Initializes the state machine object for a new run and sets its initial
+     * state.
+     *
+     * @param[in] init_state Pointer to the initial state.
+     *
+     * @warning The pointer must be from the object's @p states attribute.
+     * Anything else will result in an assertion or in undefined behavior if
+     * assertions are turned off.
+     */
     void set_initial(const state_t *init_state);
+
+    /**
+     * Initializes the state machine object for a new run and sets its initial
+     * state.
+     *
+     * @param[in] init_state Reference to the initial state.
+     *
+     * @warning The reference must be from the object's @p states attribute.
+     * Anything else will result in an assertion or in undefined behavior if
+     * assertions are turned off.
+     */
     void set_initial(const state_t &init_state);
 
-    // ideal for small state machines
+    /**
+     * Changes a state machines state. This handles exiting the previous state
+     * and entering the target state. For HSMs the entry and exit actions of the
+     * Least Common Ancestor will not be run.
+     *
+     * @param[in] next_state The ID of the state to transition to.
+     *
+     * @note Using the ID is not recommended for large state machines.
+     */
     void set_state(T next_state);
+
+    /**
+     * Changes a state machines state. This handles exiting the previous state
+     * and entering the target state. For HSMs the entry and exit actions of the
+     * Least Common Ancestor will not be run.
+     *
+     * @param[in] next_state Pointer to the state to transition to.
+     *
+     * @warning The pointer must be from the object's @p states attribute.
+     * Anything else will result in an assertion or in undefined behavior if
+     * assertions are turned off.
+     */
     void set_state(const state_t *next_state);
+
+    /**
+     * Changes a state machines state. This handles exiting the previous state
+     * and entering the target state. For HSMs the entry and exit actions of the
+     * Least Common Ancestor will not be run.
+     *
+     * @param[in] next_state Reference to the state to transition to.
+     *
+     * @warning The reference must be from the object's @p states attribute.
+     * Anything else will result in an assertion or in undefined behavior if
+     * assertions are turned off.
+     */
     void set_state(const state_t &next_state);
 
+    /**
+     * Terminate the state machine.
+     *
+     * @param[in] result The termination value of the state machine.
+     */
     void set_terminate(result_t result);
 
+    /**
+     * Runs one iteration of a state machine (including any parent states)
+     *
+     * @return @p true of the state machine was terminated. @p false otherwise.
+     */
     bool run_state();
 
+    /**
+     * Get the current leaf state.
+     *
+     * @return Pointer to the current leaf state.
+     *
+     * @note This may be a PARENT state if the HSM is malformed (i.e. the
+     * initial transitions are not set up correctly).
+     */
     const state_t *current_leaf_state() const;
 
+    /**
+     * Get the state that is currently executing. This may be a parent state.
+     *
+     * @return Pointer to the state that is currently executing.
+     */
     const state_t *current_executing_state() const;
 
   private:

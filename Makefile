@@ -1,4 +1,4 @@
-EXCLUDE_DIRS := cmake-build* tests/*/build* tests/*/cmake-build* tests/build test/cmake-build* build
+EXCLUDE_DIRS := cmake-build* tests/*/build* tests/*/cmake-build* tests/build tests/cmake-build* build
 FORMAT_EXTENSIONS := h hpp c cpp
 
 PRUNE_ARGS := $(foreach dir,$(EXCLUDE_DIRS),-path "./$(dir)" -prune -o)
@@ -9,3 +9,6 @@ FORMAT_FILES := -name "*.$(FIRST_EXT)" $(foreach ext,$(REST_EXTS),-o -name "*.$(
 
 format:
 	@find . $(PRUNE_ARGS) -type f \( $(FORMAT_FILES) \) -print | xargs clang-format -i
+
+debug-self:
+	@find . $(PRUNE_ARGS) -type f \( $(FORMAT_FILES) \) -print
