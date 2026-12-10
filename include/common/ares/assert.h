@@ -73,7 +73,7 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
 
 #define Z_ASSERT_NO_MSG(test)                                                  \
     do {                                                                       \
-        if (!(test)) {                                                         \
+        if (unlikely(!(test))) {                                               \
             Z_ASSERT_PRINT_BACKTRACE();                                        \
             Z_ASSERT_FAIL(test)                                                \
         }                                                                      \
@@ -81,7 +81,7 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
 
 #define Z_ASSERT_MSG_IMPL(test, fmt, ...)                                      \
     do {                                                                       \
-        if (!(test)) {                                                         \
+        if (unlikely(!(test))) {                                               \
             Z_ASSERT_PRINT_BACKTRACE();                                        \
             Z_ASSERT_PRINT(fmt, __VA_ARGS__);                                  \
             Z_ASSERT_FAIL(test);                                               \

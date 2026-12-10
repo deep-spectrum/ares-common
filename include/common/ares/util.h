@@ -150,6 +150,14 @@ extern "C" {
 
 #define BIT(n)        (1UL << (n))
 
+#ifndef unlikely
+#define unlikely(cond) __glibc_unlikely(cond)
+#endif
+
+#ifndef likely
+#define likely(cond)
+#endif
+
 #if __cplusplus
 }
 #endif
