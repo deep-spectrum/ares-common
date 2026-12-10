@@ -75,7 +75,7 @@ __z_assert_fail(const char *assertion, const char *file, unsigned int line,
     do {                                                                       \
         if (unlikely(!(test))) {                                               \
             Z_ASSERT_PRINT_BACKTRACE();                                        \
-            Z_ASSERT_FAIL(test)                                                \
+            Z_ASSERT_FAIL(test);                                               \
         }                                                                      \
     } while (0)
 
