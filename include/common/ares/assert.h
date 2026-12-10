@@ -1,0 +1,74 @@
+/**
+ * @file assert.h
+ *
+ * @brief
+ *
+ * @date 12/10/26
+ *
+ * @author Tom Schmitz \<tschmitz@andrew.cmu.edu\>
+ */
+
+#ifndef ARES_ASSERT_HPP
+#define ARES_ASSERT_HPP
+
+#ifdef __cplusplus
+extern "C" {
+#else
+#include <stdbool.h>
+#endif
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "util.h"
+
+#ifdef NDEBUG
+
+#define ASSERT(...)          (void)0
+#define ASSERT_NO_MSG(...)   (void)0
+#define ASSERT_UNREACHABLE() (void)0
+
+#else
+
+__attribute__((noreturn)) static inline void
+__z_assert_fail(const char *assertion, const char *file, unsigned int line,
+                const char *function) {
+    (void)fprintf(stderr, "ASSERTION FAIL [%s] @ %s:%u (%s)\n", assertion, file,
+                  line, function);
+    abort();
+}
+
+#define Z_ASSERT_FAIL(test)                                                    \
+    __z_assert_fail(STRINGIFY(test), __FILE__, __LINE__, __func__)
+
+#define Z_ASSERT_NO_MSG_IMPL(test) ((test) ? (void)0 : Z_ASSERT_FAIL(test))
+
+#define Z_ASSERT_NO_MSG(test)      Z_ASSERT_NO_MSG_IMPL(test)
+
+#define Z_ASSERT_MSG_IMPL(test, fmt, ...)                                      \
+    do {                                                                       \
+        if (!(test)) {                                                         \
+            fprintf(stderr, fmt, __VA_ARGS__);                                 \
+            Z_ASSERT_FAIL(test);                                               \
+        }                                                                      \
+    } while (0)
+
+#define Z_ASSERT_MSG(test, fmt, ...) Z_ASSERT_MSG_IMPL(test, fmt, __VA_ARGS__)
+
+#define Z_ASSERT_IMPL(test, ...)                                               \
+    COND_CODE_0(IS_EMPTY(__VA_ARGS__), (Z_ASSERT_MSG(test, __VA_ARGS__)),      \
+                (Z_ASSERT_NO_MSG(test)))
+
+#define ASSERT(test, ...)   Z_ASSERT_IMPL(test, __VA_ARGS__)
+#define ASSERT_NO_MSG(test) Z_ASSERT_NO_MSG(test)
+#define ASSERT_UNREACHABLE()                                                   \
+    ASSERT(false, "Reached an unreachable line of code")
+
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // ARES_ASSERT_HPP
