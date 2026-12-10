@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <ares/assert.h>
 #include <array>
-#include <cassert>
 #include <functional>
 #include <iostream>
 #include <type_traits>
@@ -491,9 +490,9 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(const state_t *init_state) {
-
-    // todo
-    assert(_check_state_pointer_in_states(init_state));
+    ASSERT(_check_state_pointer_in_states(init_state),
+           "init_state does not point to a valid state. Please use the states "
+           "array associated with the object.");
 
     init_state = _get_initial_transition(init_state);
 
@@ -536,8 +535,9 @@ void state_machine<T, result_t, array_size, hierarchical,
         return;
     }
 
-    // todo
-    assert(_check_state_pointer_in_states(next_state));
+    ASSERT(_check_state_pointer_in_states(next_state),
+           "next_state does not point to a valid state. Please use the states "
+           "array associated with the object.");
 
     if (_is_exit) {
         _invoke_error(ERR_TRANSITION_IN_EXIT);
@@ -619,11 +619,8 @@ void state_machine<T, result_t, array_size, hierarchical,
     for (const auto &it : states) {
         // "contains" breaks with custom types
         // ReSharper disable once CppUseAssociativeContains
-        if (seen.find(it.id) != seen.end()) {
-            // todo: assert
-            std::cerr << "Duplicate states detected\n";
-            std::abort();
-        }
+        ASSERT(seen.find(it.id) != seen.end(),
+               "All the states in the states array must have unique IDs");
 
         seen.insert(it.id);
     }
