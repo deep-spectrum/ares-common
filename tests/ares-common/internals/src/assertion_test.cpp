@@ -54,6 +54,10 @@ TEST(assert_tests, assert_true) {
     EXPECT_EXIT(no_message(0), ::testing::ExitedWithCode(0), "^$");
 }
 
+/*
+ * Tests to make sure false assertions cause programs to abort and print an
+ * error message.
+ */
 TEST(assert_tests, assert_false) {
     EXPECT_EXIT(plain(42), ::testing::KilledBySignal(SIGABRT),
                 "^([^\n]*(\\(|\\+0x|\\[0x)[^\n]*\n)+"
