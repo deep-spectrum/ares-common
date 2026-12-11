@@ -15,6 +15,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+// ReSharper disable once CppUnusedIncludeDirective
+#include <cstdint>
 
 namespace ares {
 /**
