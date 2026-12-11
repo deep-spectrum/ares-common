@@ -29,6 +29,13 @@ add_executable(
 )
 target_link_libraries(utils_test GTest::gmock_main)
 
+add_executable(
+        assertions_test
+        src/assertion_test.cpp
+)
+target_link_libraries(assertions_test GTest::gtest_main)
+
 include(GoogleTest)
 gtest_discover_tests(macro_test)
 gtest_discover_tests(utils_test)
+gtest_discover_tests(assertions_test)
