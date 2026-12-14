@@ -242,7 +242,7 @@ class state_machine {
         }
     }
 
-    bool _check_state_pointer_in_states(const state_t *ptr) const;
+    bool _check_pointer_in_states(const state_t *ptr) const;
     [[nodiscard]] bool _verify_state_pointers() const;
     [[nodiscard]] bool _verify_execution_pointers() const;
 
@@ -540,8 +540,9 @@ state_machine(const std::array<state<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
-    _check_state_pointer_in_states(const state_t *ptr) const {
+    _check_pointer_in_states(const state_t *ptr) const {
     if (!ptr) {
+        /* nullptr is always a valid case... */
         return true;
     }
 
@@ -558,7 +559,7 @@ bool state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_verify_state_pointers() const {
     if constexpr (hierarchical) {
         for (const auto &it : states) {
-            if (!_check_state_pointer_in_states(it.parent)) {
+            if (!_check_pointer_in_states(it.parent)) {
                 return false;
             }
         }
@@ -566,7 +567,7 @@ bool state_machine<T, result_t, array_size, hierarchical,
 
     if constexpr (hierarchical && initial_transition) {
         for (const auto &it : states) {
-            if (!_check_state_pointer_in_states(it.initial)) {
+            if (!_check_pointer_in_states(it.initial)) {
                 return false;
             }
         }
@@ -579,9 +580,9 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 bool state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_verify_execution_pointers() const {
-    return _check_state_pointer_in_states(_current_state) &&
-           _check_state_pointer_in_states(_prev_state) &&
-           _check_state_pointer_in_states(_executing);
+    return _check_pointer_in_states(_current_state) &&
+           _check_pointer_in_states(_prev_state) &&
+           _check_pointer_in_states(_executing);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -595,7 +596,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_initial(const state_t *init_state) {
-    ASSERT(_check_state_pointer_in_states(init_state),
+    ASSERT(_check_pointer_in_states(init_state),
            "init_state does not point to a valid state. Please use the states "
            "array associated with the object.");
 
@@ -645,7 +646,7 @@ void state_machine<T, result_t, array_size, hierarchical,
         return;
     }
 
-    ASSERT(_check_state_pointer_in_states(next_state),
+    ASSERT(_check_pointer_in_states(next_state),
            "next_state does not point to a valid state. Please use the states "
            "array associated with the object.");
 
