@@ -1001,3 +1001,32 @@ TEST(smf_tests, duplicate_states) {
     EXPECT_EXIT(duplicate_test1(), ::testing::KilledBySignal(SIGABRT), ".*");
     EXPECT_EXIT(duplicate_test2(), ::testing::KilledBySignal(SIGABRT), ".*");
 }
+
+TEST(smf_tests, bad_usage) {
+    test_object test_obj{
+        .ctx = ares::smf::state_machine(
+            test_states,
+            ares::smf::instrumentation_hooks<test_state, int32_t, 4>{
+                .on_transition = on_transition,
+                .on_action = on_action,
+                .on_error = on_error}),
+    };
+
+    test_obj.ctx.set_initial(STATE_A);
+
+    test_obj.ctx.set_state(STATE_B);
+    test_obj.ctx.set_terminate(-1);
+
+    /* Verify errors */
+    ASSERT_EQ(test_obj.instrumentation.error_log_count, 2);
+    ASSERT_EQ(test_obj.instrumentation.error_record[0],
+              ares::smf::ERR_BAD_USAGE);
+
+    ASSERT_EQ(test_obj.instrumentation.error_record[1],
+              ares::smf::ERR_BAD_USAGE);
+
+    /* Verify final state */
+    ASSERT_EQ(test_obj.ctx.current_leaf_state()->id, STATE_A)
+        << "Trying to set the state or terminate outside of state machine "
+           "actions should not do anything";
+}

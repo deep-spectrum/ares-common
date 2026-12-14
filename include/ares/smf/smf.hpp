@@ -37,6 +37,8 @@ enum error_code {
     ERR_TRANSITION_IN_EXIT, ///< Attempted to transition to a different state
                             ///< from a state exit function.
     ERR_NULL_TRANSITION,    ///< Invalid transition detected.
+    ERR_BAD_USAGE, ///< Attempted to transition to a new state or terminate the
+                   ///< state machine from outside the state machine.
 };
 
 /**
@@ -211,6 +213,8 @@ struct instrumentation_hooks {
  * @tparam initial_transition Flag indicating if the hierarchical state machine
  * uses initial transitions. This does nothing if the hierarchical flag is @p
  * false.
+ *
+ * @note This class is not thread safe.
  */
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
@@ -438,7 +442,14 @@ class state_machine {
      *
      * @param[in] result The termination value of the state machine.
      */
-    void set_terminate(result_t result);
+    void set_terminate(const result_t &result);
+
+    /**
+     * Terminate the state machine.
+     *
+     * @param[in] result The termination value of the state machine.
+     */
+    void set_terminate(result_t &&result);
 
     /**
      * Runs one iteration of a state machine (including any parent states)
@@ -474,8 +485,9 @@ class state_machine {
     struct flags {
         bool new_state = false;
         bool terminate = true;
-        bool is_e3xit = false;
+        bool is_exit = false;
         bool handled = false;
+        bool invoking_action = false;
     };
 
     flags _flags;
@@ -628,6 +640,11 @@ void state_machine<T, result_t, array_size, hierarchical,
         return;
     }
 
+    if (!_flags.invoking_action) {
+        _invoke_error(ERR_BAD_USAGE);
+        return;
+    }
+
     ASSERT(_check_state_pointer_in_states(next_state),
            "next_state does not point to a valid state. Please use the states "
            "array associated with the object.");
@@ -654,9 +671,25 @@ void state_machine<T, result_t, array_size, hierarchical,
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
-                   initial_transition>::set_terminate(result_t result) {
+                   initial_transition>::set_terminate(const result_t &result) {
+    if (!_flags.invoking_action) {
+        _invoke_error(ERR_BAD_USAGE);
+    }
+
     _flags.terminate = true;
     _terminate_val = result;
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+void state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::set_terminate(result_t &&result) {
+    if (!_flags.invoking_action) {
+        _invoke_error(ERR_BAD_USAGE);
+    }
+
+    _flags.terminate = true;
+    _terminate_val = std::move(result);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -778,8 +811,10 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_invoke_entry(const state_t *state_) {
     if (state_->entry) {
+        _flags.invoking_action = true;
         _invoke_action(state_, ACTION_ENTRY);
         state_->entry(*this);
+        _flags.invoking_action = false;
     }
 }
 
@@ -788,10 +823,12 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_invoke_exit(const state_t *state_) {
     if (state_->exit) {
+        _flags.invoking_action = true;
         _flags.is_exit = true;
         _invoke_action(state_, ACTION_EXIT);
         state_->exit(*this);
         _flags.is_exit = false;
+        _flags.invoking_action = false;
     }
 }
 
@@ -801,8 +838,10 @@ bool state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_invoke_run(const state_t *state_,
                                                     state_result &rc) {
     if (state_->run) {
+        _flags.invoking_action = true;
         _invoke_action(state_, ACTION_RUN);
         rc = state_->run(*this);
+        _flags.invoking_action = false;
         return true;
     }
 
