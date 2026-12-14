@@ -292,26 +292,20 @@ class state_machine {
      */
     state_machine(state_machine &&o) noexcept
         : state_machine(o.states, o._hooks) {
-        _current_state =
+        this->_current_state =
             _remap_ptr(o._current_state, o.states.data(), this->states.data());
-        _prev_state =
+        this->_prev_state =
             _remap_ptr(o._prev_state, o.states.data(), this->states.data());
-        _executing =
+        this->_executing =
             _remap_ptr(o._executing, o.states.data(), this->states.data());
 
-        _terminate_val = o._terminate_val;
-        _new_state = o._new_state;
-        _terminate = o._terminate;
-        _is_exit = o._is_exit;
-        _handled = o._handled;
+        this->_terminate_val = o._terminate_val;
+        this->_flags = o._flags;
 
         o._current_state = nullptr;
         o._prev_state = nullptr;
         o._executing = nullptr;
-        o._new_state = false;
-        o._terminate = true;
-        o._is_exit = false;
-        o._handled = false;
+        o._flags = {};
     }
 
     /**
@@ -458,10 +452,14 @@ class state_machine {
 
     result_t _terminate_val;
 
-    bool _new_state = false;
-    bool _terminate = true;
-    bool _is_exit = false;
-    bool _handled = false;
+    struct flags {
+        bool new_state = false;
+        bool terminate = true;
+        bool is_e3xit = false;
+        bool handled = false;
+    };
+
+    flags _flags;
 
     const instrument_t _hooks;
 
@@ -595,7 +593,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_state(const state_t *next_state) {
-    if (_terminate) {
+    if (_flags.terminate) {
         return;
     }
 
@@ -608,7 +606,7 @@ void state_machine<T, result_t, array_size, hierarchical,
            "next_state does not point to a valid state. Please use the states "
            "array associated with the object.");
 
-    if (_is_exit) {
+    if (_flags.is_exit) {
         _invoke_error(ERR_TRANSITION_IN_EXIT);
         return;
     }
@@ -631,7 +629,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::set_terminate(result_t result) {
-    _terminate = true;
+    _flags.terminate = true;
     _terminate_val = result;
 }
 
@@ -639,7 +637,7 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 bool state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::run_state() {
-    if (_terminate) {
+    if (_flags.terminate) {
         return false;
     }
 
@@ -654,7 +652,7 @@ bool state_machine<T, result_t, array_size, hierarchical,
         _run_state_flat();
     }
 
-    return !_terminate;
+    return !_flags.terminate;
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -715,10 +713,10 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_clear_internal_state() {
-    _is_exit = false;
-    _terminate = false;
-    _handled = false;
-    _new_state = false;
+    _flags.is_exit = false;
+    _flags.terminate = false;
+    _flags.handled = false;
+    _flags.new_state = false;
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
@@ -764,10 +762,10 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
 void state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_invoke_exit(const state_t *state_) {
     if (state_->exit) {
-        _is_exit = true;
+        _flags.is_exit = true;
         _invoke_action(state_, ACTION_EXIT);
         state_->exit(*this);
-        _is_exit = false;
+        _flags.is_exit = false;
     }
 }
 
@@ -802,7 +800,7 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
         _executing = init_state;
     }
 
-    if (_terminate) {
+    if (_flags.terminate) {
         /* No need to continue if terminate was set */
         return;
     }
@@ -838,8 +836,8 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
         topmost = _get_lca_of(_executing, next_state);
     }
 
-    _is_exit = true;
-    _new_state = true;
+    _flags.is_exit = true;
+    _flags.new_state = true;
 
     /* call all exit actions up to (but not including) the topmost */
     if (_execute_all_exit_actions(topmost)) {
@@ -850,12 +848,12 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     if (self != nullptr) {
         _invoke_exit(self);
 
-        if (_terminate) {
+        if (_flags.terminate) {
             return;
         }
     }
 
-    _is_exit = false;
+    _flags.is_exit = false;
 
     next_state = _get_initial_transition(next_state);
 
@@ -868,7 +866,7 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     if (self != nullptr && self->entry) {
         _executing = self;
         _invoke_entry(self);
-        if (_terminate) {
+        if (_flags.terminate) {
             return;
         }
     }
@@ -882,7 +880,7 @@ void state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _set_state_flat(const state_t *next_state) {
     _invoke_exit(_current_state);
 
-    if (_terminate) {
+    if (_flags.terminate) {
         return;
     }
 
@@ -902,7 +900,7 @@ void state_machine<T, result_t, array_size, hierarchical,
 
     state_result rc;
     _invoke_run(_current_state, rc);
-    _handled = rc == EVENT_HANDLED;
+    _flags.handled = rc == EVENT_HANDLED;
 
     _execute_ancestor_run_actions();
 }
@@ -1010,7 +1008,7 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
          */
         _executing = to_execute;
         _invoke_entry(to_execute);
-        if (_terminate) {
+        if (_flags.terminate) {
             _executing = _current_state;
             return true;
         }
@@ -1018,7 +1016,7 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
 
     _executing = new_state;
     _invoke_entry(new_state);
-    if (_terminate) {
+    if (_flags.terminate) {
         _executing = _current_state;
         return true;
     }
@@ -1035,13 +1033,13 @@ void state_machine<T, result_t, array_size, hierarchical,
     /* Execute all run actions in reverse order */
 
     /* Return if the current state terminated */
-    if (_terminate) {
+    if (_flags.terminate) {
         return;
     }
 
     /* The child state either transitioned or handled it. Either way, stop
      * propagating. */
-    if (_new_state || _handled) {
+    if (_flags.new_state || _flags.handled) {
         return;
     }
 
@@ -1055,16 +1053,16 @@ void state_machine<T, result_t, array_size, hierarchical,
         state_result rc;
         bool run_invoked = _invoke_run(tmp_state, rc);
 
-        _handled = run_invoked && rc == EVENT_HANDLED;
+        _flags.handled = run_invoked && rc == EVENT_HANDLED;
 
         /* No need to continue if terminate was set */
-        if (_terminate) {
+        if (_flags.terminate) {
             _executing = _current_state;
             return;
         }
 
         /* This state dealt with it. Stop propagating. */
-        if (_new_state || _handled) {
+        if (_flags.new_state || _flags.handled) {
             break;
         }
     }
@@ -1083,7 +1081,7 @@ bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
          to_execute != nullptr && to_execute != topmost;
          to_execute = to_execute->parent) {
         _invoke_exit(to_execute);
-        if (_terminate) {
+        if (_flags.terminate) {
             _executing = tmp_state;
             return true;
         }
