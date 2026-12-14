@@ -240,6 +240,7 @@ class state_machine {
 
     bool _check_state_pointer_in_states(const state_t *ptr) const;
     [[nodiscard]] bool _verify_state_pointers() const;
+    [[nodiscard]] bool _verify_execution_pointers() const;
 
     template <std::size_t... Is>
     constexpr state_machine(const states_t &src, const instrument_t &hooks,
@@ -254,10 +255,7 @@ class state_machine {
               .initial =
                   _remap_ptr(src[Is].initial, src.data(), this->states.data()),
           }...},
-          _hooks(hooks) {
-        ASSERT(_verify_state_pointers(),
-               "State pointers did not remap correctly");
-    }
+          _hooks(hooks) {}
 
   public:
     /**
@@ -276,9 +274,18 @@ class state_machine {
     /**
      * Copy constructor.
      *
+     * This will create a copy of the given object, however, the copy is treated
+     * as a completely new instance of the state machine (the current execution
+     * context is not copied).
+     *
      * @param[in] o The state machine object to copy.
      */
-    state_machine(const state_machine &o) : state_machine(o.states, o._hooks) {}
+    state_machine(const state_machine &o)
+        : state_machine(o.states, o._hooks,
+                        std::make_index_sequence<array_size>{}) {
+        ASSERT(_verify_state_pointers(),
+               "State pointers did not remap correctly");
+    }
 
     /**
      * Destructor.
@@ -288,16 +295,28 @@ class state_machine {
     /**
      * Move constructor.
      *
+     * This will transfer ownership of the state machine to a different object
+     * meaning the current execution context will get copied and the original
+     * object's context will be cleared.
+     *
      * @param[in] o The state machine object being moved.
      */
     state_machine(state_machine &&o) noexcept
-        : state_machine(o.states, o._hooks) {
+        : state_machine(o.states, o._hooks,
+                        std::make_index_sequence<array_size>{}) {
+
+        ASSERT(_verify_state_pointers(),
+               "State pointers did not remap correctly");
+
         this->_current_state =
             _remap_ptr(o._current_state, o.states.data(), this->states.data());
         this->_prev_state =
             _remap_ptr(o._prev_state, o.states.data(), this->states.data());
         this->_executing =
             _remap_ptr(o._executing, o.states.data(), this->states.data());
+
+        ASSERT(_verify_execution_pointers(),
+               "State execution pointers did not remap correctly");
 
         this->_terminate_val = o._terminate_val;
         this->_flags = o._flags;
@@ -510,6 +529,10 @@ template <typename T, typename result_t, size_t array_size, bool hierarchical,
           bool initial_transition>
 bool state_machine<T, result_t, array_size, hierarchical, initial_transition>::
     _check_state_pointer_in_states(const state_t *ptr) const {
+    if (!ptr) {
+        return true;
+    }
+
     const state_t *begin = states.data();
     const state_t *end = states.data() + states.size();
 
@@ -523,9 +546,6 @@ bool state_machine<T, result_t, array_size, hierarchical,
                    initial_transition>::_verify_state_pointers() const {
     if constexpr (hierarchical) {
         for (const auto &it : states) {
-            if (it.parent == nullptr) {
-                continue;
-            }
             if (!_check_state_pointer_in_states(it.parent)) {
                 return false;
             }
@@ -534,9 +554,6 @@ bool state_machine<T, result_t, array_size, hierarchical,
 
     if constexpr (hierarchical && initial_transition) {
         for (const auto &it : states) {
-            if (it.initial == nullptr) {
-                continue;
-            }
             if (!_check_state_pointer_in_states(it.initial)) {
                 return false;
             }
@@ -544,6 +561,15 @@ bool state_machine<T, result_t, array_size, hierarchical,
     }
 
     return true;
+}
+
+template <typename T, typename result_t, size_t array_size, bool hierarchical,
+          bool initial_transition>
+bool state_machine<T, result_t, array_size, hierarchical,
+                   initial_transition>::_verify_execution_pointers() const {
+    return _check_state_pointer_in_states(_current_state) &&
+           _check_state_pointer_in_states(_prev_state) &&
+           _check_state_pointer_in_states(_executing);
 }
 
 template <typename T, typename result_t, size_t array_size, bool hierarchical,
