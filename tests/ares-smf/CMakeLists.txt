@@ -45,6 +45,12 @@ add_executable(
 )
 target_link_libraries(smf_self_transition_test GTest::gtest_main)
 
+add_executable(
+        smf_construction_test
+        src/smf_construction.cpp
+)
+target_link_libraries(smf_construction_test GTest::gtest_main)
+
 ################################################
 # Discover tests here
 ################################################
@@ -53,3 +59,4 @@ include(GoogleTest)
 gtest_discover_tests(smf_flat_test)
 gtest_discover_tests(smf_hierarchical_test)
 gtest_discover_tests(smf_self_transition_test)
+gtest_discover_tests(smf_construction_test)
