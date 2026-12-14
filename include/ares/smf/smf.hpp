@@ -266,6 +266,75 @@ class state_machine {
     const states_t states;
 
     /**
+     * Default constructor.
+     *
+     * Deleted since it does not make sense to have a state machine without any
+     * states.
+     */
+    state_machine() = delete;
+
+    /**
+     * Copy constructor.
+     *
+     * @param[in] o The state machine object to copy.
+     */
+    state_machine(const state_machine &o) : state_machine(o.states, o._hooks) {}
+
+    /**
+     * Destructor.
+     */
+    ~state_machine() = default;
+
+    /**
+     * Move constructor.
+     *
+     * @param[in] o The state machine object being moved.
+     */
+    state_machine(state_machine &&o) noexcept
+        : state_machine(o.states, o._hooks) {
+        _current_state =
+            _remap_ptr(o._current_state, o.states.data(), this->states.data());
+        _prev_state =
+            _remap_ptr(o._prev_state, o.states.data(), this->states.data());
+        _executing =
+            _remap_ptr(o._executing, o.states.data(), this->states.data());
+
+        _terminate_val = o._terminate_val;
+        _new_state = o._new_state;
+        _terminate = o._terminate;
+        _is_exit = o._is_exit;
+        _handled = o._handled;
+
+        o._current_state = nullptr;
+        o._prev_state = nullptr;
+        o._executing = nullptr;
+        o._new_state = false;
+        o._terminate = true;
+        o._is_exit = false;
+        o._handled = false;
+    }
+
+    /**
+     * Assignment operator.
+     *
+     * Deleted since it does not make sense to assign a state machine to another
+     * state machine.
+     *
+     * @return Deep copy of the state machine.
+     */
+    state_machine &operator=(const state_machine &) = delete;
+
+    /**
+     * Assignment operator.
+     *
+     * Deleted since it does not make sense to assign a state machine to another
+     * state machine.
+     *
+     * @return Deep copy of the state machine.
+     */
+    state_machine &operator=(state_machine &&) = delete;
+
+    /**
      * Constructor.
      *
      * @param[in] states_arr The array of states associated with the state
